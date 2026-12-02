@@ -1,0 +1,14 @@
+VehicleVision.PleasanterTools.SessionLink
+Copyright (C) PMC Co., Ltd. IT Solution Div.
+SPDX-License-Identifier: LGPL-3.0-or-later OR AGPL-3.0-or-later OR LicenseRef-PMC-Commercial
+
+LGPL を選べる範囲を含む提供条件は LICENSING.md を参照してください。
+
+認証 Cookie と API の検証処理は、当社の VehicleVision.PleasanterTools.McpOAuthWrapper を基にしています。
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.McpOAuthWrapper
+
+ランタイム:
+.NET — MIT
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+DB ドライバーは呼び出し側が選択します。この NuGet パッケージには含まれません。

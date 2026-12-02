@@ -1,0 +1,27 @@
+# VehicleVision.PleasanterTools.SessionLink
+
+**プリザンターのログインを、別のアプリでも。**
+
+同じホストに配置した .NET アプリから、Pleasanter にログイン済みの利用者を認証 Cookie で確認できます。
+API キー必須化は `PleasanterSsoOptions.RequireApiKey` で切り替えます。既定は無効です。
+
+- `VerifyAsync` に受信した Cookie ヘッダーを渡します。信頼済みプロキシで確認した IP があれば併せて渡せます。
+- 有効時の `EnsureApiKeyAsync` は、キーがない利用者に `ConfirmationRequired` を返します。
+  呼び出し側は確認画面を表示し、CSRF を検証した POST で確認時の利用者 ID を渡します。
+  既存キーが基準を満たせば `Ready` を返します。
+- `PleasanterApiKeyStatusStore` に SQL Server、PostgreSQL、MySQL 用の `DbConnection` を生成する関数を渡します。
+  DB では `Users` のテナント、本人、無効・ロックアウト、キーの状態を照合します。
+  発行は本人の Cookie で Pleasanter に依頼します。
+
+アプリ内では `PleasanterSsoClient` を共有してください。発行処理は同じクライアント内で直列化します。
+アプリを複数のインスタンスで動かす場合は、呼び出し側でも同一利用者の発行処理を直列化してください。
+
+API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～128、既定 0）と
+`ApiKeyPolicy.RequirePleasanterFormat`（既定 `false`）を指定できます。
+本体形式は128桁の16進文字です。DB から返すのは照合結果のみです。
+基準未達のキーは `InsufficientStrength` を返し、既存キーを上書きしません。
+文字数と形式の照合で、キーの乱数品質は判定できません。[Pleasanter のキー生成処理][generator]（参照日 2026-12-03）
+
+提供条件は DotNetClient と同じ3層です。[ライセンス案内](LICENSING.md)
+
+[generator]: https://github.com/Implem/Implem.Pleasanter/blob/c6d8974df84ab5ba6029aaf394f9613b3a4211cb/Implem.Pleasanter/Models/Users/UserModel.cs#L6118

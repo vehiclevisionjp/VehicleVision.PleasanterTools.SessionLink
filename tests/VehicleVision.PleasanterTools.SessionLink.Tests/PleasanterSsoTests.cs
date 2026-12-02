@@ -1,0 +1,141 @@
+using System.Net;
+using System.Text;
+
+namespace VehicleVision.PleasanterTools.SessionLink.Tests;
+
+public sealed class PleasanterSsoTests
+{
+    private static readonly string[] Cookies = [".AspNetCore.Cookies=session; .AspNetCore.CookiesC1=chunk; private=ignored"];
+
+    [Fact]
+    public async Task 既定は発行機能が無効で問い合わせもしない()
+    {
+        using var http = new TestHandler();
+        using var sso = Create(http);
+        Assert.Equal(ApiKeyRequirement.Disabled, await sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 42));
+        Assert.Equal(0, http.Verifications);
+        Assert.Equal(0, http.Issuances);
+    }
+
+    [Fact]
+    public async Task 未発行の本人が確認したときだけ発行して状態を読み直す()
+    {
+        using var http = new TestHandler();
+        using var sso = Create(http, requireApiKey: true);
+        Assert.Equal(ApiKeyRequirement.ConfirmationRequired, await sso.EnsureApiKeyAsync(Cookies, 1, http));
+        Assert.Equal(ApiKeyRequirement.Unavailable, await sso.EnsureApiKeyAsync(Cookies, 2, http, confirmedUserId: 42));
+        Assert.Equal(ApiKeyRequirement.Unavailable, await sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 99));
+        Assert.Equal(0, http.Issuances);
+
+        var results = await Task.WhenAll(
+            sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 42),
+            sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 42));
+        Assert.All(results, value => Assert.Equal(ApiKeyRequirement.Ready, value));
+        Assert.Equal(1, http.Issuances);
+        Assert.Equal(ApiKeyRequirement.Ready, await sso.EnsureApiKeyAsync(Cookies, 1, http));
+    }
+
+    [Fact]
+    public async Task HTTP成功だけでは発行済みと判断しない()
+    {
+        using var http = new TestHandler { PersistKey = false };
+        using var sso = Create(http, requireApiKey: true);
+        Assert.Equal(ApiKeyRequirement.Unavailable, await sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 42));
+        Assert.Equal(1, http.Issuances);
+    }
+
+    [Fact]
+    public async Task 強度が不足する既存キーは再発行しない()
+    {
+        var policy = new PleasanterApiKeyPolicy { MinimumLength = 100, RequirePleasanterFormat = true };
+        using var http = new TestHandler { ExistingStatus = ApiKeyStatus.InsufficientStrength, ExpectedPolicy = policy };
+        using var sso = Create(http, requireApiKey: true, policy);
+        Assert.Equal(ApiKeyRequirement.InsufficientStrength, await sso.EnsureApiKeyAsync(Cookies, 1, http, confirmedUserId: 42));
+        Assert.Equal(0, http.Issuances);
+    }
+
+    [Fact]
+    public async Task SSOだけでも分割Cookieと確定済みIPで本人を照合できる()
+    {
+        using var http = new TestHandler { ExpectedIp = "2001:db8::4" };
+        using var sso = Create(http);
+        Assert.Equal(new SessionResult(SessionCheck.Verified, 42, "user", 1),
+            await sso.VerifyAsync(Cookies, IPAddress.Parse(http.ExpectedIp)));
+        Assert.Equal(SessionCheck.NotLoggedIn, (await sso.VerifyAsync(["private=ignored"])).Status);
+        Assert.Equal(1, http.Verifications);
+        Assert.Equal(0, http.Issuances);
+    }
+
+    [Theory]
+    [InlineData(PleasanterDbms.SqlServer, "[Users]", "[ApiKey]", "[TenantId]", "[UserId]")]
+    [InlineData(PleasanterDbms.PostgreSql, "\"Users\"", "\"ApiKey\"", "\"TenantId\"", "\"UserId\"")]
+    [InlineData(PleasanterDbms.MySql, "`Users`", "`ApiKey`", "`TenantId`", "`UserId`")]
+    public void DBMSごとに引用した読み取りSQLでキーの有無だけを取得する(
+        PleasanterDbms dbms, string table, string key, string tenant, string user)
+    {
+        var query = PleasanterApiKeyStatusStore.BuildQuery(dbms);
+        Assert.StartsWith("SELECT ", query, StringComparison.Ordinal);
+        Assert.Contains($"CASE WHEN {key} IS NULL OR LTRIM(RTRIM({key})) = '' THEN 1", query);
+        Assert.Contains("< @minimum OR (@standard = 1 AND NOT", query);
+        Assert.Contains($"ELSE 3 END FROM {table}", query);
+        Assert.EndsWith($"WHERE {tenant} = @tenant AND {user} = @user", query, StringComparison.Ordinal);
+    }
+
+    private static PleasanterSsoClient Create(TestHandler handler, bool requireApiKey = false,
+        PleasanterApiKeyPolicy? policy = null) =>
+        new(new PleasanterSsoOptions
+        {
+            BaseUrl = new Uri("https://test.example/app/"),
+            RequireApiKey = requireApiKey,
+            ApiKeyPolicy = policy ?? new()
+        }, handler);
+
+    private sealed class TestHandler : HttpMessageHandler, IPleasanterApiKeyStatusStore
+    {
+        private int issued;
+        private int issuances;
+        private int verifications;
+        public int Issuances => Volatile.Read(ref issuances);
+        public int Verifications => Volatile.Read(ref verifications);
+        public string? ExpectedIp { get; init; }
+        public bool PersistKey { get; init; } = true;
+        public ApiKeyStatus ExistingStatus { get; init; } = ApiKeyStatus.Missing;
+        public PleasanterApiKeyPolicy ExpectedPolicy { get; init; } = new();
+
+        public Task<ApiKeyStatus> ReadAsync(int tenantId, int userId, string loginId, PleasanterApiKeyPolicy policy,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal((1, 42, "user"), (tenantId, userId, loginId));
+            Assert.Equal(ExpectedPolicy, policy);
+            return Task.FromResult(Volatile.Read(ref issued) == 1 ? ApiKeyStatus.Ready : ExistingStatus);
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal(".AspNetCore.Cookies=session; .AspNetCore.CookiesC1=chunk", Assert.Single(request.Headers.GetValues("Cookie")));
+            Assert.Equal(ExpectedIp, request.Headers.TryGetValues("X-Forwarded-For", out var values) ? Assert.Single(values) : null);
+            var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            if (request.RequestUri!.AbsolutePath == "/app/api/users/get")
+            {
+                Interlocked.Increment(ref verifications);
+                Assert.Contains("Own", body, StringComparison.Ordinal);
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":42,"LoginId":"user","TenantId":1}]}}""",
+                        Encoding.UTF8, "application/json")
+                };
+            }
+            Assert.Equal("/app/users/createapikey", request.RequestUri.AbsolutePath);
+            Assert.Equal("ControlId=CreateApiKey", body);
+            Interlocked.Increment(ref issuances);
+            await Task.Yield();
+            if (PersistKey)
+            {
+                Interlocked.Exchange(ref issued, 1);
+            }
+            return new(HttpStatusCode.OK) { Content = new StringContent("ignored") };
+        }
+    }
+}

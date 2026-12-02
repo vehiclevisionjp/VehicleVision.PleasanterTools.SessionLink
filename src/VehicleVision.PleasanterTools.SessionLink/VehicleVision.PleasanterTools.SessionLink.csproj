@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>VehicleVision.PleasanterTools.SessionLink</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>PMC Co., Ltd. IT Solution Div.</Authors>
+    <Company>PMC Co., Ltd. IT Solution Div.</Company>
+    <Copyright>Copyright (C) PMC Co., Ltd. IT Solution Div.</Copyright>
+    <Description>Pleasanter のログイン再利用、API キー発行状態の照合、本人による発行を共通化する .NET ライブラリ。</Description>
+    <PackageTags>pleasanter;vehiclevision;sso;authentication</PackageTags>
+    <RepositoryUrl>https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSING.md</PackageLicenseFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md;../../LICENSING.md;../../LICENSE;../../COPYING;../../LICENSE-AGPL;../../LICENSE-COMMERCIAL.md;../../NOTICE;../../CLA.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="VehicleVision.PleasanterTools.SessionLink.Tests" />
+  </ItemGroup>
+</Project>

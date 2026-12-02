@@ -1,0 +1,186 @@
+using System.Net;
+using System.Net.Http.Headers;
+
+namespace VehicleVision.PleasanterTools.SessionLink;
+
+public sealed record PleasanterSsoOptions
+{
+    public required Uri BaseUrl { get; init; }
+    public string CookieName { get; init; } = ".AspNetCore.Cookies";
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
+    public bool AllowInternalHttp { get; init; }
+    public bool RequireApiKey { get; init; }
+    public PleasanterApiKeyPolicy ApiKeyPolicy { get; init; } = new();
+}
+
+public enum ApiKeyRequirement
+{
+    Disabled,
+    AuthenticationRequired,
+    ConfirmationRequired,
+    Ready,
+    Unavailable,
+    InsufficientStrength
+}
+
+/// <summary>Pleasanter の認証 Cookie で本人を確認し、設定に応じて未発行の API キーを本人として発行する。</summary>
+public sealed class PleasanterSsoClient : IDisposable
+{
+    private readonly PleasanterSsoOptions options;
+    private readonly PleasanterSessionVerifier verifier;
+    private readonly HttpClient client;
+    private readonly SemaphoreSlim issuanceLock = new(1);
+
+    public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.BaseUrl);
+        var url = options.BaseUrl;
+        if (!url.IsAbsoluteUri || !(url.Scheme == "https" || options.AllowInternalHttp && url.Scheme == "http")
+            || !url.AbsolutePath.EndsWith('/') || url.UserInfo.Length > 0 || url.Query.Length > 0 || url.Fragment.Length > 0)
+        {
+            throw new ArgumentException("Pleasanter の接続先は末尾が / の HTTPS URL を指定してください。", nameof(options));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.CookieName);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.Timeout, TimeSpan.Zero);
+        ArgumentNullException.ThrowIfNull(options.ApiKeyPolicy);
+        options.ApiKeyPolicy.Validate();
+        this.options = options;
+        client = new HttpClient(handler ?? new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ConnectTimeout = TimeSpan.FromSeconds(5)
+        }) { Timeout = Timeout.InfiniteTimeSpan };
+        verifier = new PleasanterSessionVerifier(client, url);
+    }
+
+    /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
+    public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
+        CancellationToken cancellationToken = default)
+    {
+        var cookie = PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        if (cookie is null)
+        {
+            return new(SessionCheck.NotLoggedIn);
+        }
+        return await VerifyAsync(cookie, trustedClientIp, cancellationToken);
+    }
+
+    /// <summary>有効時はキーを照合し、未発行の利用者には本人確認を要求する。</summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="store">本人とキー発行済みかを読み取り専用で確認するサービス。</param>
+    /// <param name="confirmedUserId">CSRF を検証した確認 POST の場合に、確認画面を表示した本人の ID を渡す。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    /// <param name="cancellationToken">呼び出し元のキャンセル。</param>
+    public async Task<ApiKeyRequirement> EnsureApiKeyAsync(IEnumerable<string> cookieHeaders, int tenantId,
+        IPleasanterApiKeyStatusStore store, int? confirmedUserId = null, IPAddress? trustedClientIp = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!options.RequireApiKey)
+        {
+            return ApiKeyRequirement.Disabled;
+        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tenantId);
+        ArgumentNullException.ThrowIfNull(store);
+        var cookie = PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        if (cookie is null)
+        {
+            return ApiKeyRequirement.AuthenticationRequired;
+        }
+        var session = await VerifyAsync(cookie, trustedClientIp, cancellationToken);
+        if (session.Status == SessionCheck.NotLoggedIn)
+        {
+            return ApiKeyRequirement.AuthenticationRequired;
+        }
+        if (session.Status != SessionCheck.Verified || string.IsNullOrWhiteSpace(session.LoginId)
+            || session.TenantId is { } verifiedTenant && verifiedTenant != tenantId
+            || confirmedUserId is { } confirmed && confirmed != session.UserId)
+        {
+            return ApiKeyRequirement.Unavailable;
+        }
+        Task<ApiKeyStatus> ReadStatusAsync() =>
+            store.ReadAsync(tenantId, session.UserId, session.LoginId, options.ApiKeyPolicy, cancellationToken);
+
+        var before = await ReadStatusAsync();
+        if (before != ApiKeyStatus.Missing)
+        {
+            return AsRequirement(before);
+        }
+        if (confirmedUserId is null)
+        {
+            return ApiKeyRequirement.ConfirmationRequired;
+        }
+
+        await issuanceLock.WaitAsync(cancellationToken);
+        try
+        {
+            // 待機中に同じ本人が発行を済ませていれば、既存キーを作り直さない。
+            before = await ReadStatusAsync();
+            if (before != ApiKeyStatus.Missing)
+            {
+                return AsRequirement(before);
+            }
+            await RequestApiKeyAsync(cookie, trustedClientIp, cancellationToken);
+            return AsRequirement(await ReadStatusAsync());
+        }
+        finally
+        {
+            issuanceLock.Release();
+        }
+    }
+
+    private static ApiKeyRequirement AsRequirement(ApiKeyStatus status) => status switch
+    {
+        ApiKeyStatus.Ready => ApiKeyRequirement.Ready,
+        ApiKeyStatus.InsufficientStrength => ApiKeyRequirement.InsufficientStrength,
+        _ => ApiKeyRequirement.Unavailable
+    };
+
+    private async Task<SessionResult> VerifyAsync(string cookie, IPAddress? trustedClientIp, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(options.Timeout);
+        try
+        {
+            return await verifier.VerifyAsync(cookie, trustedClientIp, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(SessionCheck.Failed);
+        }
+    }
+
+    private async Task RequestApiKeyAsync(string cookie, IPAddress? trustedClientIp, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(options.BaseUrl, "users/createapikey"))
+        {
+            Content = new FormUrlEncodedContent([new("ControlId", "CreateApiKey")])
+        };
+        request.Headers.TryAddWithoutValidation("Cookie", cookie);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
+        if (trustedClientIp is not null)
+        {
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", trustedClientIp.ToString());
+        }
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(options.Timeout);
+        try
+        {
+            // 本体が返すキーを読まず破棄し、発行結果は読み取り接続で確認する。
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // 応答を受け取れなくても発行済みの場合があるので、呼び出し元で DB を読み直す。
+        }
+    }
+
+    public void Dispose()
+    {
+        client.Dispose();
+        issuanceLock.Dispose();
+    }
+}

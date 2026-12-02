@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VehicleVision.PleasanterTools.SessionLink/VehicleVision.PleasanterTools.SessionLink.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VehicleVision.PleasanterTools.SessionLink.Tests/VehicleVision.PleasanterTools.SessionLink.Tests.csproj" />
+  </Folder>
+</Solution>
