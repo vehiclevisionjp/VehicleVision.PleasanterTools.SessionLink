@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 
 namespace VehicleVision.PleasanterTools.SessionLink.Tests;
@@ -66,6 +67,70 @@ public sealed class PleasanterSsoTests
         Assert.Equal(0, http.Issuances);
     }
 
+    [Fact]
+    public async Task セッション引き継ぎはアプリが許可した本人をサインインさせる()
+    {
+        using var http = new TestHandler();
+        using var sso = Create(http);
+        using var cancellation = new CancellationTokenSource();
+        var handoff = new PleasanterSessionHandoff(sso);
+        var appPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "app-42")], "AppCookie"));
+        ClaimsPrincipal? signedIn = null;
+
+        var result = await handoff.TrySignInAsync(Cookies, appIsAuthenticated: false, suppressAutomaticSignIn: false,
+            (session, token) =>
+            {
+                Assert.Equal(new SessionResult(SessionCheck.Verified, 42, "user", 1), session);
+                Assert.Equal(cancellation.Token, token);
+                return Task.FromResult<ClaimsPrincipal?>(appPrincipal);
+            },
+            (principal, token) =>
+            {
+                Assert.Equal(cancellation.Token, token);
+                signedIn = principal;
+                return Task.CompletedTask;
+            }, cancellationToken: cancellation.Token);
+
+        Assert.Equal(SessionHandoffResult.SignedIn, result);
+        Assert.Same(appPrincipal, signedIn);
+        Assert.Equal(1, http.Verifications);
+        Assert.Equal(0, http.Issuances);
+    }
+
+    [Theory]
+    [InlineData(true, false, HttpStatusCode.OK, SessionHandoffResult.AlreadySignedIn, 0)]
+    [InlineData(false, true, HttpStatusCode.OK, SessionHandoffResult.Suppressed, 0)]
+    [InlineData(false, false, HttpStatusCode.Unauthorized, SessionHandoffResult.PleasanterSignInRequired, 1)]
+    [InlineData(false, false, HttpStatusCode.Forbidden, SessionHandoffResult.VerificationFailed, 1)]
+    [InlineData(false, false, HttpStatusCode.ServiceUnavailable, SessionHandoffResult.VerificationFailed, 1)]
+    public async Task 本人確認前に終了する場合はアプリ認証を呼ばない(bool authenticated, bool suppressed,
+        HttpStatusCode status, SessionHandoffResult expected, int verifications)
+    {
+        using var http = new TestHandler { VerificationStatusCode = status };
+        using var sso = Create(http);
+        var handoff = new PleasanterSessionHandoff(sso);
+
+        Assert.Equal(expected, await handoff.TrySignInAsync(Cookies, authenticated, suppressed,
+            (_, _) => throw new InvalidOperationException(), (_, _) => throw new InvalidOperationException()));
+        Assert.Equal(verifications, http.Verifications);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task アプリに許可されない本人にはログインを発行しない(bool anonymousPrincipal)
+    {
+        using var http = new TestHandler();
+        using var sso = Create(http);
+        var handoff = new PleasanterSessionHandoff(sso);
+        ClaimsPrincipal? principal = anonymousPrincipal ? new ClaimsPrincipal(new ClaimsIdentity()) : null;
+
+        Assert.Equal(SessionHandoffResult.AccessDenied, await handoff.TrySignInAsync(Cookies,
+            appIsAuthenticated: false, suppressAutomaticSignIn: false,
+            (_, _) => Task.FromResult(principal), (_, _) => throw new InvalidOperationException()));
+        Assert.Equal(1, http.Verifications);
+    }
+
     [Theory]
     [InlineData(PleasanterDbms.SqlServer, "[Users]", "[ApiKey]", "[TenantId]", "[UserId]")]
     [InlineData(PleasanterDbms.PostgreSql, "\"Users\"", "\"ApiKey\"", "\"TenantId\"", "\"UserId\"")]
@@ -98,6 +163,7 @@ public sealed class PleasanterSsoTests
         public int Issuances => Volatile.Read(ref issuances);
         public int Verifications => Volatile.Read(ref verifications);
         public string? ExpectedIp { get; init; }
+        public HttpStatusCode VerificationStatusCode { get; init; } = HttpStatusCode.OK;
         public bool PersistKey { get; init; } = true;
         public ApiKeyStatus ExistingStatus { get; init; } = ApiKeyStatus.Missing;
         public PleasanterApiKeyPolicy ExpectedPolicy { get; init; } = new();
@@ -120,7 +186,7 @@ public sealed class PleasanterSsoTests
             {
                 Interlocked.Increment(ref verifications);
                 Assert.Contains("Own", body, StringComparison.Ordinal);
-                return new(HttpStatusCode.OK)
+                return new(VerificationStatusCode)
                 {
                     Content = new StringContent(
                         """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":42,"LoginId":"user","TenantId":1}]}}""",
