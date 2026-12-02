@@ -12,3 +12,17 @@ https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.McpOAuthWrapper
 https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
 
 DB ドライバーは呼び出し側が選択します。この NuGet パッケージには含まれません。
+
+テスト用の直接依存（NuGet パッケージには含まれない）:
+Microsoft.NET.Test.Sdk — MIT
+https://github.com/microsoft/vstest/blob/main/LICENSE
+xunit — Apache-2.0
+https://github.com/xunit/xunit/blob/main/LICENSE
+xunit.runner.visualstudio — Apache-2.0
+https://github.com/xunit/visualstudio.xunit/blob/main/License.txt
+
+開発用の直接依存（NuGet パッケージには含まれない）:
+markdownlint — MIT
+https://github.com/DavidAnson/markdownlint/blob/main/LICENSE
+
+推移的依存とそのバージョンは packages.lock.json と package-lock.json を参照してください。

@@ -22,6 +22,18 @@ API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～12
 基準未達のキーは `InsufficientStrength` を返し、既存キーを上書きしません。
 文字数と形式の照合で、キーの乱数品質は判定できません。[Pleasanter のキー生成処理][generator]（参照日 2026-12-03）
 
-提供条件は DotNetClient と同じ3層です。[ライセンス案内](LICENSING.md)
+## ライセンス
+
+提供条件は DotNetClient と同じ 3 層です。[ライセンス案内](LICENSING.md)
+
+| 層 | 提供条件 |
+| --- | --- |
+| A | LGPL-3.0-or-later。個人・非営利団体・教育機関が営利事業に使わない場合 |
+| B | AGPL-3.0-or-later。営利事業や公的機関での利用で AGPL の条件に従う場合 |
+| C | 商用ライセンス。個別契約で利用する場合 |
+
+[貢献のしかた][contributing] · [開発文書][development]
 
 [generator]: https://github.com/Implem/Implem.Pleasanter/blob/c6d8974df84ab5ba6029aaf394f9613b3a4211cb/Implem.Pleasanter/Models/Users/UserModel.cs#L6118
+[contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
+[development]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/tree/develop/_documents

@@ -1,20 +1,52 @@
-# 貢献ガイド
+# 貢献のしかた
 
-変更の背景と範囲を Issue に記録し、`develop` を起点に作業ブランチを作成してください。
-Pull Request の向け先も `develop` です。本文に対象 Issue と検証結果を記載してください。
+Issue・PR・コミット・レビュー・ドキュメントは日本語で書いてください。
+共通規約は [.github/copilot-instructions.md](.github/copilot-instructions.md)、
+開発手順は [開発ガイド](_documents/開発ガイド.md) を参照してください。
+
+本ライブラリは **3 層**（LGPL-3.0-or-later・AGPL-3.0-or-later・商用）で提供します
+（[LICENSING.md](LICENSING.md)）。
+**他人の著作物を AGPL・商用ライセンスで再頒布する権利は、その人から貰わない限りありません。**
+署名のない貢献を取り込むと、**その部分だけ 3 層で提供できなくなります。**
 
 ## CLA へ署名する
 
-貢献の取り込みには [CLA](CLA.md) の同意が必要です。個人用・法人用の区分を確認し、
-Pull Request でメンテナーへ署名手続きを確認してください。
+**貢献は、取り込む前に [CLA.md](CLA.md) への署名が要ります。**
+LGPL・AGPL・商用ライセンスのいずれでも提供できるよう、再許諾できる状態を保つためです。
 
-## 検証
+### 手順
 
-```sh
-dotnet restore --locked-mode
-dotnet test -c Release --no-restore
-dotnet pack -c Release --no-build --no-restore -o artifacts
-```
+1. [CLA.md](CLA.md) を読む
+2. 「CLA への署名」の Issue を作り、同意する（Issue テンプレートあり）
+3. 管理者が同意と許諾権限を確認し、[.github/cla/signed.yml](.github/cla/signed.yml) へ追記する
+4. PR の必須チェック `cla` で確認する
 
-認証 Cookie や API キーの値を Issue、Pull Request、ログ、テストデータに含めないでください。
-Pleasanter 本体のコードは、挙動を確認するための参照に使ってください。
+**会社の業務として貢献する場合は、法人用の署名も要ります。** 勤務先の承認を先に取ってください。
+
+### 法人として署名する場合
+
+会社の業務として貢献する場合は、法人用の署名も要ります。**Issue に加えて、署名者の権限を確認できるメール**を、法人のメールアドレスから
+`group.development+cla@vehiclevision.jp` へ送ってください。書いていただくことは次のとおりです。
+
+- 法人名
+- 署名者の氏名と役職（法人を代表して CLA に署名する権限があること）
+- 貢献者として届け出る GitHub のログイン名の一覧
+- 署名の Issue の番号
+- 法人用の CLA（[CLA.md](CLA.md) の 2）に同意すること
+
+メールの内容は GitHub には載せません（社内で保管します）。確認でき次第、署名の一覧へ追記します。
+
+### 署名済みかどうかの確認
+
+署名一覧は管理者が変更します。貢献者自身の PR で追記しても、その PR の判定には使いません。
+一覧の変更を対象 base ブランチへ取り込んだ後、PR を更新してチェックを再実行してください。
+未署名ならチェックが失敗し、案内コメントが付きます。
+
+Dependabot・GitHub Actions・`my-repo-automation-bot[bot]` の自動更新 PR は対象外です。
+判定の実装は `.github/workflows/cla-check.yml` にあります。
+
+## 作業の進め方
+
+Issue を作り、`develop` から作業ブランチを切って実装・検証します。
+PR の base は `develop`、本文には `Closes #N` を書きます。
+作業中は Draft と `WIP:` を使い、レビュー可能になったら Draft を解除します。

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>VehicleVision.PleasanterTools.SessionLink</PackageId>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <Authors>PMC Co., Ltd. IT Solution Div.</Authors>
     <Company>PMC Co., Ltd. IT Solution Div.</Company>
     <Copyright>Copyright (C) PMC Co., Ltd. IT Solution Div.</Copyright>
