@@ -1,10 +1,5 @@
 # ライセンスについて（3 層の提供）
 
-<!-- license:begin release=unreleased -->
-> 本ソフトウェアは未リリースです。
-> 最初のリリースは、この提供条件（3 層）で出します。
-<!-- license:end release -->
-
 対象ソフトウェアは **VehicleVision.PleasanterTools.SessionLink**
 
 Copyright (C) PMC Co., Ltd. IT Solution Div.
