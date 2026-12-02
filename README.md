@@ -16,6 +16,40 @@ API キー必須化は `PleasanterSsoOptions.RequireApiKey` で切り替えま�
 アプリ内では `PleasanterSsoClient` を共有してください。発行処理は同じクライアント内で直列化します。
 アプリを複数のインスタンスで動かす場合は、呼び出し側でも同一利用者の発行処理を直列化してください。
 
+## アプリへの自動ログイン
+
+Pleasanter の認証 Cookie がアプリの URL に届く構成で、`PleasanterSessionHandoff` をアプリの入口から呼び出します。
+たとえば Pleasanter とアプリを同じ HTTPS ホストで公開し、Cookie の `Path` にアプリのパスが含まれる場合です。
+アプリにログイン済みか、自動ログインを抑止している場合は、Pleasanter への問い合わせを省きます。
+
+ASP.NET Core で `AppCookie` スキームを登録済みの場合、入口のハンドラーには次のように組み込めます。
+
+```csharp
+var existing = await context.AuthenticateAsync("AppCookie");
+var result = await handoff.TrySignInAsync(
+    context.Request.Headers.Cookie.OfType<string>(),
+    appIsAuthenticated: existing.Succeeded,
+    suppressAutomaticSignIn: context.Request.Cookies.ContainsKey("__Host-MyApp.NoAutoSignIn"),
+    authorizeAsync: ResolveAllowedPrincipalAsync,
+    signInAsync: (principal, _) => context.SignInAsync("AppCookie", principal),
+    cancellationToken: context.RequestAborted);
+```
+
+`ResolveAllowedPrincipalAsync` は確認済みの `SessionResult` を受け取り、テナントとユーザー ID をアプリ側の利用者に照合します。
+許可された場合は認証済みの `ClaimsPrincipal` を組み立て、未登録・無効・権限外の場合は `null` を返します。
+`SignedIn` が返ったらアプリ内の固定パスへリダイレクトし、次のリクエストからアプリの Cookie で認証します。
+`PleasanterSignInRequired` が返ったら、利用者を Pleasanter のログインへ案内できます。
+
+明示ログアウトは CSRF を検証した POST で行います。`AppCookie` からサインアウトし、
+例の抑止 Cookie を `Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、`Domain` 指定なしでセットします。
+利用者がアプリで「Pleasanter でログイン」を再度選んだときに抑止 Cookie を削除します。
+入口の応答は `Cache-Control: no-store` を指定し、Front Door などでキャッシュを無効にしてください。
+アプリと Pleasanter のログイン Cookie は別の名前を使います。
+アプリに Pleasanter の Cookie が届かないホスト間の遷移には、OAuth/OIDC などの認証連携が必要です。
+[ASP.NET Core の Cookie 認証][aspnet-cookie]（参照日 2026-12-03）。
+
+## API キーの強度設定
+
 API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～128、既定 0）と
 `ApiKeyPolicy.RequirePleasanterFormat`（既定 `false`）を指定できます。
 本体形式は128桁の16進文字です。DB から返すのは照合結果のみです。
@@ -35,5 +69,6 @@ API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～12
 [貢献のしかた][contributing] · [開発文書][development]
 
 [generator]: https://github.com/Implem/Implem.Pleasanter/blob/c6d8974df84ab5ba6029aaf394f9613b3a4211cb/Implem.Pleasanter/Models/Users/UserModel.cs#L6118
+[aspnet-cookie]: https://learn.microsoft.com/aspnet/core/security/authentication/cookie?view=aspnetcore-10.0
 [contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
 [development]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/tree/develop/_documents
