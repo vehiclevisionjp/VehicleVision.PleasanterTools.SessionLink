@@ -4,18 +4,12 @@ root = true
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
+trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
-trim_trailing_whitespace = true
 
-[*.{json,jsonc,yml,yaml,csproj,props,targets}]
+[*.{json,yml,yaml,xml,csproj,props,slnx}]
 indent_size = 2
-
-[*.{ts,svelte,scss}]
-indent_size = 2
-
-[*.md]
-trim_trailing_whitespace = false
 
 [*.cs]
 # {} の省略を禁止する（if / else / for / foreach / while / using / lock など。1 行で済む本文も同じ）

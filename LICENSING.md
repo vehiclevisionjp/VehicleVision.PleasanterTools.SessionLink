@@ -1,6 +1,8 @@
 # ライセンスについて（3 層の提供）
 
-<!-- license:begin release=none -->
+<!-- license:begin release=unreleased -->
+> 本ソフトウェアは未リリースです。
+> 最初のリリースは、この提供条件（3 層）で出します。
 <!-- license:end release -->
 
 対象ソフトウェアは **VehicleVision.PleasanterTools.SessionLink**
@@ -100,8 +102,14 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
 - 本体のソースコードを **複製・改変・リンク・プロジェクト参照していません**。Pleasanter のアセンブリも参照しません
 - Pleasanter の派生著作物ではありません
   <!-- license:begin connection=api -->
-- 本人確認と発行は Pleasanter と HTTP で通信します。DB 接続は発行状態などの読み取りに使います
+- Pleasanter とは **HTTP 越しに通信**します（標準 Web API など、本体が公開するもの）
   <!-- license:end connection -->
+  <!-- license:begin connection=db-read -->
+- Pleasanter の DB へ **読み取り専用で接続**します。書き込みはしません。
+  Pleasanter のコードは読み込まず、DB のスキーマ（テーブルと列）を事実として参照するだけです
+  <!-- license:end connection -->
+  <!-- license:begin reference=off -->
+  <!-- license:end reference -->
 
 本ソフトウェアは、Pleasanter 本体の AGPL の**汚染を受けておらず、受け入れるつもりもありません。**
 そのため、本ソフトウェアのライセンスは Pleasanter のライセンスに拘束されず、
@@ -112,7 +120,10 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
 > Pleasanter の著作権は当社にないため、**取り込んだ瞬間に A（LGPL）と C（商用ライセンス）を
 > 提供できなくなります。** 3 層のうち、AGPL 以外の層が壊れます。
 
-認証と発行依頼は Pleasanter の HTTP エンドポイントを使います。発行状態の照合には呼び出し側が渡す読み取り専用 DB 接続を使います。
+<!-- license:begin pleasanter-note=free -->
+認証と発行依頼は Pleasanter の HTTP エンドポイントを使います。
+発行状態の照合には呼び出し側が渡す読み取り専用 DB 接続を使います。
+<!-- license:end pleasanter-note -->
 
 ## 依存ソフトウェアについて
 
@@ -120,7 +131,10 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
 限定します。一覧は [`NOTICE`](NOTICE) を参照してください。依存の宣言（パッケージ参照）は各 csproj にあり、
 `packages.lock.json` を置いているリポジトリでは、推移的依存と実際の版もそこで確認できます。
 
-NuGet パッケージは .NET 標準ライブラリを使います。DB ドライバーは呼び出し側が選択し、このパッケージには含まれません。
+<!-- license:begin deps-note=free -->
+NuGet パッケージは .NET 標準ライブラリを使います。
+DB ドライバーは呼び出し側が選択し、このパッケージには含まれません。
+<!-- license:end deps-note -->
 
 これは意図的な制約です。**コピーレフト系（GPL / AGPL / SSPL 等）の依存が 1 つでも入ると、
 B・C の提供や、利用者が選ぶ層の自由が崩れます。** 依存を追加する際は必ずライセンスを確認してください。
@@ -129,14 +143,18 @@ B・C の提供や、利用者が選ぶ層の自由が崩れます。** 依存�
 <!-- license:begin sni=off -->
 <!-- license:end sni -->
 
-<!-- license:begin dotnetclient=library -->
+<!-- license:begin core=off -->
+<!-- license:end core -->
+
+<!-- license:begin dotnetclient=off -->
+<!-- license:end dotnetclient -->
+
 ### VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれた場合
 
 本ソフトウェアは、VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれて使われます。
 **組み込み先の利用条件に従って、組み込まれた本ソフトウェアを、組み込み先と一体として扱います。**
 組み込み先の商用ライセンスの契約を結んだ方には、組み込まれた本ソフトウェアを、その組み込み先と同じ条件で提供します。
 本ソフトウェアを単体で利用する場合と、VehicleVision.PleasanterTools 以外へ組み込む場合は、上の A・B・C の条件によります。
-<!-- license:end dotnetclient -->
 
 ## 当社の共通部品との組み合わせ
 
