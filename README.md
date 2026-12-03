@@ -2,6 +2,8 @@
 
 **プリザンターのログインを、別のアプリでも。**
 
+[利用マニュアル](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/_documents/利用マニュアル.md) · [NuGet](https://www.nuget.org/packages/VehicleVision.PleasanterTools.SessionLink)
+
 同じホストに配置した .NET アプリから、Pleasanter にログイン済みの利用者を認証 Cookie で確認できます。
 API キー必須化は `PleasanterSsoOptions.RequireApiKey` で切り替えます。既定は無効です。
 
