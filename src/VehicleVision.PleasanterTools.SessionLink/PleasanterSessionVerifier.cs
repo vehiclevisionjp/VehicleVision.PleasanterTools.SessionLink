@@ -17,8 +17,12 @@ public enum SessionCheck
     Failed
 }
 
-// 本人確認の結果。応答本文は保持せず、確認できた ID・ログイン ID だけを持つ。
-public sealed record SessionResult(SessionCheck Status, int UserId = 0, string LoginId = "", int? TenantId = null);
+// 本人確認の結果。応答本文は保持せず、確認できた本人の情報だけを持つ。
+public sealed record SessionResult(SessionCheck Status, int UserId = 0, string LoginId = "", int? TenantId = null)
+{
+    /// <summary>本人行の表示名。本人照合や認可には使わない。</summary>
+    public string? DisplayName { get; init; }
+}
 
 // 利用者の Cookie で Pleasanter の POST /api/users/get（UserId: Own）を呼び、本人を確かめる。
 // Cookie は呼び出しごとのヘッダーにだけ置く。共有の HTTP クライアントや Cookie コンテナへは保存しない。
@@ -131,7 +135,13 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
             {
                 return new SessionResult(SessionCheck.Failed);
             }
-            return new SessionResult(SessionCheck.Verified, (int)userId, loginId, tenant);
+            var displayName = row.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String
+                ? name.GetString()?.Trim()
+                : null;
+            return new SessionResult(SessionCheck.Verified, (int)userId, loginId, tenant)
+            {
+                DisplayName = string.IsNullOrEmpty(displayName) ? null : displayName,
+            };
         }
         catch (JsonException)
         {
