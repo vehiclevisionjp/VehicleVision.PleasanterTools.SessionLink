@@ -87,6 +87,28 @@ public sealed class PleasanterSsoClient : IDisposable
             trustedClientIp, cancellationToken);
     }
 
+    /// <summary>
+    /// まとめた口。確認済みの本人の所属を取り（<see cref="GetMembershipAsync"/>）、規則で評価して、判定（理由つき）を返す。
+    /// 所属を取れなかった場合（<see cref="MembershipCheck.Found"/> 以外）は拒否側に倒す。ログインの流れの外（ログイン後の再確認など）でも使える。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="confirmedUserId"><see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> で確認した本人の ID だけを渡す。他人の ID を渡さない。</param>
+    /// <param name="rules">アプリが保持する規則。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    public async Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, int confirmedUserId,
+        LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(rules);
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, confirmedUserId, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
+        }
+        return new(LoginPolicyEvaluator.Evaluate(rules, confirmedUserId, result.Membership), MembershipCheck.Found);
+    }
+
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
     public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
         CancellationToken cancellationToken = default)
