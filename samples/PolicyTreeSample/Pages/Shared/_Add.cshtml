@@ -1,0 +1,15 @@
+@model string
+@{
+    var label = Model switch { "dept" => "組織", "group" => "グループ", _ => "ユーザー" };
+}
+<div class="add-row">
+    <div>
+        <label class="uk-form-label" for="new-@Model-id">@label の ID</label>
+        <input class="uk-input uk-form-small" id="new-@Model-id" name="new-@Model-id" type="number" min="1" inputmode="numeric" autocomplete="off">
+    </div>
+    <div>
+        <label class="uk-form-label" for="new-@Model-name">名前（表示用）</label>
+        <input class="uk-input uk-form-small" id="new-@Model-name" name="new-@Model-name" type="text" maxlength="50" autocomplete="off">
+    </div>
+    <button type="submit" name="op" value="add-@Model" class="uk-button uk-button-default uk-button-small">@Icons.Of("add")@(label)を追加</button>
+</div>

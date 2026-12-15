@@ -25,4 +25,13 @@ https://github.com/xunit/visualstudio.xunit/blob/main/License.txt
 markdownlint — MIT
 https://github.com/DavidAnson/markdownlint/blob/main/LICENSE
 
+サンプルアプリ（samples/PolicyTreeSample。NuGet パッケージには含まれない）の同梱物:
+UIkit 3.25.31 — MIT
+https://github.com/uikit/uikit/blob/develop/LICENSE.md
+Zen Kaku Gothic New・Zen Maru Gothic — SIL Open Font License 1.1。元の書体から使う文字だけに絞り（サブセット化）、woff2 に変換している。書体名・デザインは変えていない。
+Copyright 2022 The Zen Kaku Gothic Project Authors (https://github.com/googlefonts/zen-kakugothic) / Copyright 2021 The Zen Maru Gothic Project Authors (https://github.com/googlefonts/zen-marugothic)
+出どころ: vehiclevisionjp/VehicleVision.DesignReference 2.6（samples/PolicyTreeSample/wwwroot/fonts/app/SOURCE.json）。書体は、サンプルとは別に、このライセンスで提供される。ライセンス全文は wwwroot/fonts/app/licenses/。
+Material Symbols Rounded — Apache-2.0（使うアイコンだけに絞った woff2）
+https://github.com/google/material-design-icons/blob/master/LICENSE
+
 推移的依存とそのバージョンは packages.lock.json と package-lock.json を参照してください。

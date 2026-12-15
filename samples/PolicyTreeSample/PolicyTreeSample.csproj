@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- 使用例のサンプル。NuGet パッケージ・テスト・pack には含めない（ソリューションにも入れない）。 -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>PolicyTreeSample</RootNamespace>
+    <AssemblyName>PolicyTreeSample</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/VehicleVision.PleasanterTools.SessionLink/VehicleVision.PleasanterTools.SessionLink.csproj" />
+  </ItemGroup>
+</Project>

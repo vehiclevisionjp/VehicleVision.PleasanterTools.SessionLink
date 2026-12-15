@@ -1,0 +1,65 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "ホーム";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var decision = Model.Outcome?.Policy?.Decision;
+}
+<h1 class="uk-heading-small">ログインの確認</h1>
+<p>Pleasanter にログイン済みの利用者を、保存した権限ツリーの規則で確認し、このアプリのログインへ引き継ぎます。</p>
+
+@if (Model.Outcome is { } outcome)
+{
+    switch (outcome.Result)
+    {
+        case SessionHandoffResult.AccessDenied:
+            <div class="uk-alert uk-alert-danger" role="alert">
+                <h2 class="uk-h4">@Icons.Of("block")ログインを拒否しました</h2>
+                @if (decision is not null)
+                {
+                    <dl class="uk-description-list reason">
+                        <dt>決め手の階層</dt>
+                        <dd>@IndexModel.LevelLabel(decision.Level)@(decision.TargetId is { } target ? $"（ID {target}）" : "")</dd>
+                        <dt>理由</dt>
+                        <dd>@decision.Reason</dd>
+                    </dl>
+                }
+                else
+                {
+                    <p>アプリの利用者台帳で許可されませんでした。</p>
+                }
+            </div>
+            break;
+        case SessionHandoffResult.PleasanterSignInRequired:
+            <div class="uk-alert uk-alert-warning" role="alert">
+                <h2 class="uk-h4">@Icons.Of("lock")Pleasanter にログインしてください</h2>
+                <p>Pleasanter のログインが確認できませんでした。<a href="@Model.PleasanterUrl">Pleasanter</a> でログインしてから、もう一度試してください。</p>
+            </div>
+            break;
+        default:
+            <div class="uk-alert uk-alert-danger" role="alert">
+                <h2 class="uk-h4">@Icons.Of("error")確認できませんでした</h2>
+                <p>Pleasanter での本人確認ができませんでした（@outcome.Result）。しばらくしてから、もう一度試してください。</p>
+            </div>
+            break;
+    }
+}
+
+@if (signedIn)
+{
+    <div class="uk-alert uk-alert-success" role="status">
+        <h2 class="uk-h4">@Icons.Of("check_circle")ログインしています</h2>
+        <p>ログイン ID: <strong>@User.Identity!.Name</strong>（ユーザー ID @User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value）</p>
+        @if (!string.IsNullOrEmpty(Model.AllowedReason))
+        {
+            <p>許可の理由: @Model.AllowedReason</p>
+        }
+    </div>
+}
+else
+{
+    <form method="post" asp-page-handler="SignIn" class="uk-margin">
+        <button type="submit" class="uk-button uk-button-primary">@Icons.Of("login")Pleasanter のログインを引き継ぐ</button>
+        <p class="uk-text-meta">先に <a href="@Model.PleasanterUrl">Pleasanter</a> でログインしておきます。規則は <a href="/Policy">権限ツリー</a> で編集します。</p>
+    </form>
+}

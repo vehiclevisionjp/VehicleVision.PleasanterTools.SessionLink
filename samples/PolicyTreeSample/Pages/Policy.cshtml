@@ -1,0 +1,61 @@
+@page
+@model PolicyModel
+@{
+    ViewData["Title"] = "権限ツリー";
+    var doc = Model.Document;
+    NodeView Of(string key, PolicyNode n, string icon) => new($"{key}-{n.Id}", n.Name, $"ID {n.Id}", n.Effect, icon, $"remove-{key}-{n.Id}");
+}
+<h1 class="uk-heading-small">権限ツリー</h1>
+<p>ログインを許す範囲を、テナント ＞ 組織 ＞ グループ ＞ ユーザーの順に指定します。下位の指定は、上位を上書きします。</p>
+
+@if (Model.Message is not null)
+{
+    <div class="uk-alert uk-alert-success" role="status">@Icons.Of("check_circle")@Model.Message</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="uk-alert uk-alert-danger" role="alert">@Icons.Of("error")@Model.Error</div>
+}
+
+<form method="post" class="tree-form">
+    @* Enter キーで押される既定の操作を、保存にする（削除にならないように、先頭に置く）。 *@
+    <button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">保存する</button>
+
+    <div class="tree">
+        <partial name="_Node" model="@(new NodeView("tenant", $"テナント（ID {Model.TenantId}）", null, doc.Tenant, "domain", null))" />
+
+        <section class="tier" aria-labelledby="tier-dept">
+            <h2 class="tier-title" id="tier-dept">@Icons.Of("apartment")組織<span class="tier-note">並列。複数に属する場合は、拒否が優先</span></h2>
+            @foreach (var n in doc.Departments) { <partial name="_Node" model="@Of("dept", n, "apartment")" /> }
+            @if (doc.Departments.Count == 0) { <p class="tier-empty">組織の指定はありません。ID と名前を入れて追加します。</p> }
+            <partial name="_Add" model="@("dept")" />
+
+            <section class="tier" aria-labelledby="tier-group">
+                <h2 class="tier-title" id="tier-group">@Icons.Of("group")グループ<span class="tier-note">並列。複数に属する場合は、拒否が優先</span></h2>
+                @foreach (var n in doc.Groups) { <partial name="_Node" model="@Of("group", n, "group")" /> }
+                @if (doc.Groups.Count == 0) { <p class="tier-empty">グループの指定はありません。ID と名前を入れて追加します。</p> }
+                <partial name="_Add" model="@("group")" />
+
+                <section class="tier" aria-labelledby="tier-user">
+                    <h2 class="tier-title" id="tier-user">@Icons.Of("person")ユーザー<span class="tier-note">最優先</span></h2>
+                    @foreach (var n in doc.Users) { <partial name="_Node" model="@Of("user", n, "person")" /> }
+                    @if (doc.Users.Count == 0) { <p class="tier-empty">ユーザーの指定はありません。ID と名前を入れて追加します。</p> }
+                    <partial name="_Add" model="@("user")" />
+                </section>
+            </section>
+        </section>
+    </div>
+
+    <div class="uk-margin">
+        <button type="submit" name="op" value="save" class="uk-button uk-button-primary">@Icons.Of("save")保存する</button>
+    </div>
+</form>
+
+<section class="uk-margin-large-top" aria-labelledby="rules-title">
+    <h2 class="uk-h4" id="rules-title">@Icons.Of("info")判定の決まり</h2>
+    <ul class="uk-list uk-list-disc">
+        <li>指定のある最も下位の階層で決まります。未指定は、上位を引き継ぎます。</li>
+        <li>同じ階層に複数の所属があるときは、拒否を優先します。</li>
+        <li>どの階層にも指定がなければ、拒否します。</li>
+    </ul>
+</section>
