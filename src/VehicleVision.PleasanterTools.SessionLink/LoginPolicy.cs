@@ -1,0 +1,109 @@
+namespace VehicleVision.PleasanterTools.SessionLink;
+
+/// <summary>規則の 1 ノードの指定。</summary>
+public enum LoginPolicyEffect
+{
+    Unspecified,
+    Allow,
+    Deny
+}
+
+/// <summary>判定の決め手になった階層。<see cref="None"/> は、どの階層にも指定がなかったこと。</summary>
+public enum LoginPolicyLevel
+{
+    None,
+    Tenant,
+    Department,
+    Group,
+    User
+}
+
+/// <summary>
+/// アプリが保持する規則の木。テナント ＞ 組織（並列）＞ グループ（並列）＞ ユーザー。
+/// 保存・読み込みはアプリの仕事で、ここは値の入れ物だけ。キーは Pleasanter の ID。
+/// </summary>
+public sealed record LoginPolicyRules
+{
+    public LoginPolicyEffect Tenant { get; init; }
+    public IReadOnlyDictionary<int, LoginPolicyEffect> Departments { get; init; } = new Dictionary<int, LoginPolicyEffect>();
+    public IReadOnlyDictionary<int, LoginPolicyEffect> Groups { get; init; } = new Dictionary<int, LoginPolicyEffect>();
+    public IReadOnlyDictionary<int, LoginPolicyEffect> Users { get; init; } = new Dictionary<int, LoginPolicyEffect>();
+}
+
+/// <summary>判定（許可／拒否）と、決め手になった階層・対象（<see cref="TargetId"/>。テナントと該当なしは null）。</summary>
+public sealed record LoginPolicyDecision(bool Allowed, LoginPolicyLevel Level, int? TargetId, string Reason);
+
+/// <summary>
+/// ログインの可否を規則の木から決める純粋な評価器。通信も保存も持たない。
+/// 下位が上位を上書きする（ユーザー ＞ グループ ＞ 組織 ＞ テナント）。指定のある最も下位の階層で決め、
+/// 同じ階層の複数の所属では拒否を優先する。どこにも指定がなければ拒否する。
+/// </summary>
+public static class LoginPolicyEvaluator
+{
+    public static LoginPolicyDecision Evaluate(LoginPolicyRules rules, int userId,
+        IEnumerable<int> departmentIds, IEnumerable<int> groupIds)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(departmentIds);
+        ArgumentNullException.ThrowIfNull(groupIds);
+
+        if (rules.Users is { } users && users.TryGetValue(userId, out var own) && own != LoginPolicyEffect.Unspecified)
+        {
+            return Decide(own, LoginPolicyLevel.User, userId, "ユーザー");
+        }
+        if (Pick(rules.Groups, groupIds) is { } group)
+        {
+            return Decide(group.Effect, LoginPolicyLevel.Group, group.Id, "グループ");
+        }
+        if (Pick(rules.Departments, departmentIds) is { } department)
+        {
+            return Decide(department.Effect, LoginPolicyLevel.Department, department.Id, "組織");
+        }
+        if (rules.Tenant != LoginPolicyEffect.Unspecified)
+        {
+            return Decide(rules.Tenant, LoginPolicyLevel.Tenant, null, "テナント");
+        }
+        return new(false, LoginPolicyLevel.None, null, "どの階層にも指定がないため拒否");
+    }
+
+    /// <summary>取得した所属をそのまま評価する。</summary>
+    public static LoginPolicyDecision Evaluate(LoginPolicyRules rules, int userId, PleasanterMembership membership)
+    {
+        ArgumentNullException.ThrowIfNull(membership);
+        return Evaluate(rules, userId, membership.Departments.Select(d => d.DeptId), membership.Groups.Select(g => g.GroupId));
+    }
+
+    // 指定のある所属のうち、拒否があれば拒否（ID が最小のもの）、なければ許可（同）。
+    private static (int Id, LoginPolicyEffect Effect)? Pick(IReadOnlyDictionary<int, LoginPolicyEffect>? table, IEnumerable<int> ids)
+    {
+        if (table is null)
+        {
+            return null;
+        }
+        (int Id, LoginPolicyEffect Effect)? allow = null;
+        (int Id, LoginPolicyEffect Effect)? deny = null;
+        foreach (var id in ids.Distinct().Order())
+        {
+            if (!table.TryGetValue(id, out var effect))
+            {
+                continue;
+            }
+            if (effect == LoginPolicyEffect.Deny)
+            {
+                deny ??= (id, effect);
+            }
+            else if (effect == LoginPolicyEffect.Allow)
+            {
+                allow ??= (id, effect);
+            }
+        }
+        return deny ?? allow;
+    }
+
+    private static LoginPolicyDecision Decide(LoginPolicyEffect effect, LoginPolicyLevel level, int? id, string label)
+    {
+        var allowed = effect == LoginPolicyEffect.Allow;
+        var target = id is { } value ? $"{label} {value}" : label;
+        return new(allowed, level, id, $"{target} の指定により{(allowed ? "許可" : "拒否")}");
+    }
+}
