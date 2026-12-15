@@ -169,6 +169,11 @@ public static class PleasanterSessionCookies
         var picked = new List<string>();
         foreach (var header in headers)
         {
+            if (header is null)
+            {
+                continue;
+            }
+
             foreach (var part in header.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var separator = part.IndexOf('=');

@@ -146,6 +146,69 @@ public sealed class PleasanterSsoTests
         Assert.EndsWith($"WHERE {tenant} = @tenant AND {user} = @user", query, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void 転送用Cookieは認証Cookieと分割だけを返す()
+    {
+        using var sso = Create(new TestHandler());
+        Assert.Equal(".AspNetCore.Cookies=session; .AspNetCore.CookiesC1=chunk", sso.GetForwardingCookie(Cookies));
+    }
+
+    [Fact]
+    public void 転送用Cookieは複数ヘッダーをまとめSessionGuidとアプリのCookieを除く()
+    {
+        using var sso = Create(new TestHandler());
+        string[] headers =
+        [
+            "app=secret; Pleasanter_SessionGuid=guid; .AspNetCore.Cookies=a",
+            ".AspNetCore.CookiesC1=b; .AspNetCore.CookiesC2=c; .AspNetCore.CookiesX=x; .AspNetCore.Cookies2=y"
+        ];
+        Assert.Equal(".AspNetCore.Cookies=a; .AspNetCore.CookiesC1=b; .AspNetCore.CookiesC2=c", sso.GetForwardingCookie(headers));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("app=secret; Pleasanter_SessionGuid=guid")]
+    [InlineData(".AspNetCore.Cookies=")]
+    [InlineData(".aspnetcore.cookies=lower")]
+    public void 転送用Cookieは認証Cookieがなければnullを返す(string header)
+    {
+        using var sso = Create(new TestHandler());
+        Assert.Null(sso.GetForwardingCookie([header]));
+        Assert.Null(sso.GetForwardingCookie([]));
+        Assert.Null(sso.GetForwardingCookie([null!]));
+    }
+
+    [Theory]
+    [InlineData(".AspNetCore.Cookies=a\r\nX-Injected: 1")]
+    [InlineData(".AspNetCore.Cookies=a\tb")]
+    [InlineData(".AspNetCore.Cookies=a b")]
+    [InlineData(".AspNetCore.Cookies=a,b")]
+    [InlineData(".AspNetCore.Cookies=a\u00e9")]
+    public void 転送用Cookieは制御文字や区切りを含む値を拒否する(string header)
+    {
+        using var sso = Create(new TestHandler());
+        Assert.Null(sso.GetForwardingCookie([header]));
+    }
+
+    [Fact]
+    public void 転送用Cookieは長すぎる場合に返さない()
+    {
+        using var sso = Create(new TestHandler());
+        Assert.Null(sso.GetForwardingCookie([".AspNetCore.Cookies=" + new string('a', 9000)]));
+    }
+
+    [Fact]
+    public void 転送用Cookieは設定したCookie名に従う()
+    {
+        using var sso = new PleasanterSsoClient(new PleasanterSsoOptions
+        {
+            BaseUrl = new Uri("https://test.example/app/"),
+            CookieName = "custom.auth"
+        }, new TestHandler());
+        Assert.Equal("custom.auth=v; custom.authC1=w",
+            sso.GetForwardingCookie(["custom.auth=v; .AspNetCore.Cookies=x; custom.authC1=w; Pleasanter_SessionGuid=g"]));
+    }
+
     private static PleasanterSsoClient Create(TestHandler handler, bool requireApiKey = false,
         PleasanterApiKeyPolicy? policy = null) =>
         new(new PleasanterSsoOptions

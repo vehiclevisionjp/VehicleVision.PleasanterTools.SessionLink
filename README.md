@@ -50,6 +50,18 @@ var result = await handoff.TrySignInAsync(
 アプリに Pleasanter の Cookie が届かないホスト間の遷移には、OAuth/OIDC などの認証連携が必要です。
 [ASP.NET Core の Cookie 認証][aspnet-cookie]（参照日 2026-12-03）。
 
+## Cookie を転送して API を呼ぶ
+
+ログイン済みの利用者の要求の中なら、API キーなしで、その本人として Pleasanter の API を呼べます。
+`PleasanterSsoClient.GetForwardingCookie` に受信した Cookie ヘッダーを渡すと、転送する `Cookie` ヘッダーの値
+（認証 Cookie と分割だけ。なければ `null`）を返します。
+`Pleasanter_SessionGuid` とアプリ自身の Cookie は転送しません。
+Pleasanter 1.5.11.0 の実機で確認した方式です（[#17][issue17]）。
+CSRF 対策はアプリの責任で、利用者ごとの API キーの IP 制限は Cookie 経由では効きません。
+`SecureCookies=true`・リバースプロキシ・SAML/LDAP・他の版は未確認です。
+Cookie が使えないバックグラウンド処理には API キーが要ります（`RequireApiKey` と `EnsureApiKeyAsync` は従来どおりです）。
+詳細は [利用マニュアル](_documents/利用マニュアル.md) の第 5 章を参照してください。
+
 ## API キーの強度設定
 
 API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～128、既定 0）と
@@ -71,6 +83,7 @@ API キー必須化が有効な場合は、`ApiKeyPolicy.MinimumLength`（0～12
 [貢献のしかた][contributing] · [開発文書][development]
 
 [generator]: https://github.com/Implem/Implem.Pleasanter/blob/c6d8974df84ab5ba6029aaf394f9613b3a4211cb/Implem.Pleasanter/Models/Users/UserModel.cs#L6118
+[issue17]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/issues/17
 [aspnet-cookie]: https://learn.microsoft.com/aspnet/core/security/authentication/cookie?view=aspnetcore-10.0
 [contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
 [development]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/tree/develop/_documents
