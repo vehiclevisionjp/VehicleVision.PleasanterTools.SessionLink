@@ -55,6 +55,19 @@ public sealed class PleasanterSsoClient : IDisposable
         verifier = new PleasanterSessionVerifier(client, url);
     }
 
+    /// <summary>
+    /// 受信した Cookie ヘッダーから、Pleasanter の API を本人として呼ぶために転送する <c>Cookie</c> ヘッダーの値を作る。
+    /// 認証 Cookie（<see cref="PleasanterSsoOptions.CookieName"/> とその分割 <c>C1</c>…）だけを含み、
+    /// <c>Pleasanter_SessionGuid</c> とアプリ自身の Cookie は含めない（<see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> と同じ選別）。
+    /// 認証 Cookie がない・値が不正・長すぎる場合は <c>null</c> を返す。値はログに出さない。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    public string? GetForwardingCookie(IEnumerable<string> cookieHeaders)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        return PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+    }
+
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
     public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
         CancellationToken cancellationToken = default)
