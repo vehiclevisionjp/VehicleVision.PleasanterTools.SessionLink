@@ -50,6 +50,24 @@ var result = await handoff.TrySignInAsync(
 アプリに Pleasanter の Cookie が届かないホスト間の遷移には、OAuth/OIDC などの認証連携が必要です。
 [ASP.NET Core の Cookie 認証][aspnet-cookie]（参照日 2026-12-03）。
 
+## ログイン規則で、ログインできる人を絞る
+
+テナント・組織・グループ・ユーザーの規則（許可／拒否）で、ログインを許す人を決められます。規則の保存はアプリの仕事で、毎回渡します。
+いちばん簡単なのは、`TrySignInAsync` に規則を返す関数 `policyAsync` を渡す方法です。
+本人確認の後、`authorizeAsync` の前に、所属の取得と評価を行い、拒否なら `AccessDenied` で終わります。所属を取れない場合も拒否です。
+渡さない従来の呼び出しは変わりません。
+
+```csharp
+var result = await handoff.TrySignInAsync(cookies, appIsAuthenticated, suppress,
+    authorizeAsync: ResolveAllowedPrincipalAsync,
+    signInAsync: (principal, _) => context.SignInAsync("AppCookie", principal),
+    policyAsync: (session, token) => LoadRulesAsync(session.TenantId, token));
+```
+
+ログインの流れの外で判定したい場合は `PleasanterSsoClient.EvaluateLoginPolicyAsync`（まとめた口）、
+自分で組み立てる場合は `GetMembershipAsync` と `LoginPolicyEvaluator`（独立した部品）を使います。
+詳しくは [利用マニュアル](_documents/利用マニュアル.md) の第 7 章を参照してください。
+
 ## Cookie を転送して API を呼ぶ
 
 ログイン済みの利用者の要求の中なら、API キーなしで、その本人として Pleasanter の API を呼べます。

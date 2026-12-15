@@ -34,6 +34,19 @@ public sealed record LoginPolicyRules
 public sealed record LoginPolicyDecision(bool Allowed, LoginPolicyLevel Level, int? TargetId, string Reason);
 
 /// <summary>
+/// まとめた口（<see cref="PleasanterSsoClient.EvaluateLoginPolicyAsync"/>）の結果。<see cref="Decision"/> に判定と理由、
+/// <see cref="Membership"/> に所属の取得結果を持つ（規則を取れなかった場合など、所属を取っていないときは null）。
+/// </summary>
+public sealed record LoginPolicyOutcome(LoginPolicyDecision Decision, MembershipCheck? Membership = null)
+{
+    public bool Allowed => Decision.Allowed;
+
+    /// <summary>評価できなかった場合の拒否。</summary>
+    public static LoginPolicyOutcome Denied(string reason, MembershipCheck? membership = null) =>
+        new(new LoginPolicyDecision(false, LoginPolicyLevel.None, null, reason), membership);
+}
+
+/// <summary>
 /// ログインの可否を規則の木から決める純粋な評価器。通信も保存も持たない。
 /// 下位が上位を上書きする（ユーザー ＞ グループ ＞ 組織 ＞ テナント）。指定のある最も下位の階層で決め、
 /// 同じ階層の複数の所属では拒否を優先する。どこにも指定がなければ拒否する。
