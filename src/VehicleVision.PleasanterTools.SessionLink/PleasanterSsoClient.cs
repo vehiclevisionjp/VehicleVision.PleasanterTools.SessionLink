@@ -29,6 +29,7 @@ public sealed class PleasanterSsoClient : IDisposable
     private readonly PleasanterSsoOptions options;
     private readonly PleasanterSessionVerifier verifier;
     private readonly HttpClient client;
+    private readonly PleasanterApiMembershipSource membership;
     private readonly SemaphoreSlim issuanceLock = new(1);
 
     public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler = null)
@@ -53,6 +54,7 @@ public sealed class PleasanterSsoClient : IDisposable
             ConnectTimeout = TimeSpan.FromSeconds(5)
         }) { Timeout = Timeout.InfiniteTimeSpan };
         verifier = new PleasanterSessionVerifier(client, url);
+        membership = new PleasanterApiMembershipSource(client, url, options.Timeout);
     }
 
     /// <summary>
@@ -66,6 +68,23 @@ public sealed class PleasanterSsoClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(cookieHeaders);
         return PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+    }
+
+    /// <summary>
+    /// 確認済みの本人の所属（組織・グループ）を、本人の Cookie で Pleasanter の API から取る（<see cref="SessionResult"/> には含めない別の問い合わせ）。
+    /// 渡す <paramref name="confirmedUserId"/> は <see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> で確認した本人の ID だけにする。
+    /// Cookie の本人（Own）と一致しない場合や、テナントが異なる場合は <see cref="MembershipCheck.Failed"/> を返す。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="confirmedUserId">確認済みの本人の利用者 ID。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    public Task<MembershipResult> GetMembershipAsync(IEnumerable<string> cookieHeaders, int tenantId, int confirmedUserId,
+        IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        return ((IPleasanterMembershipSource)membership).ReadAsync(tenantId, confirmedUserId, GetForwardingCookie(cookieHeaders),
+            trustedClientIp, cancellationToken);
     }
 
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
