@@ -1,0 +1,32 @@
+# サンプルの確認用に、Pleasanter（PostgreSQL）を手元で立てる。使い捨ての環境で、本番には使わない。
+# パスワードは、ファイルに書かず、環境変数で渡す（例: PG_PASSWORD=... OWNER_PASSWORD=... USER_PASSWORD=... docker compose up -d）。
+# 初回は、codedefiner が DB とテーブルを作ってから、pleasanter が起動する。
+name: policytreesample
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD を指定してください}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 30
+  codedefiner:
+    image: implem/pleasanter:codedefiner
+    command: ["_rds", "/y"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &pleasanter-env
+      Implem.Pleasanter_Rds_PostgreSQL_SaConnectionString: Server=db;Database=postgres;UID=postgres;PWD=${PG_PASSWORD:?}
+      Implem.Pleasanter_Rds_PostgreSQL_OwnerConnectionString: Server=db;Database=Implem.Pleasanter;UID=Implem.Pleasanter_Owner;PWD=${OWNER_PASSWORD:?OWNER_PASSWORD を指定してください}
+      Implem.Pleasanter_Rds_PostgreSQL_UserConnectionString: Server=db;Database=Implem.Pleasanter;UID=Implem.Pleasanter_User;PWD=${USER_PASSWORD:?USER_PASSWORD を指定してください}
+    restart: "no"
+  pleasanter:
+    image: implem/pleasanter:1.5.11.0
+    depends_on:
+      codedefiner:
+        condition: service_completed_successfully
+    environment: *pleasanter-env
+    ports:
+      - "127.0.0.1:${PLEASANTER_PORT:-8080}:8080"

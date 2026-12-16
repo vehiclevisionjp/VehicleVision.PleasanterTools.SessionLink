@@ -1,0 +1,59 @@
+/* サンプル固有の見た目。色・書体は uikit-theme-explicit.css（DesignReference）に合わせる。 */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 8px; top: -48px; background: #fff; color: #17184b; padding: 8px 12px; border: 2px solid #17184b; z-index: 1000; }
+.skip-link:focus { top: 8px; }
+
+@font-face { font-family: "Material Symbols Rounded"; font-style: normal; font-weight: 400; font-display: block;
+  src: url("../fonts/icons/MaterialSymbolsRounded.subset.woff2") format("woff2"); }
+.ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 1.25em; line-height: 1; letter-spacing: normal;
+  text-transform: none; white-space: nowrap; display: inline-block; vertical-align: -0.25em; margin-right: 0.25em; -webkit-font-smoothing: antialiased; }
+
+.uk-button { text-transform: none; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #17184b; outline-offset: 2px; }
+
+.app-header { background: #17184b; color: #fff; min-height: 56px; }
+.app-header-row { min-height: 56px; gap: 8px 24px; }
+.app-header a, .app-header span { color: #fff; }
+.app-header a:focus-visible, .app-header button:focus-visible { outline-color: #fff; }
+.app-brand { font-weight: 700; text-decoration: none; font-size: 1.125rem; }
+.app-brand:hover { color: #fff; }
+.app-nav { display: flex; gap: 4px; }
+.app-nav a { padding: 8px 12px; text-decoration: none; border-bottom: 3px solid transparent; }
+.app-nav a[aria-current="page"] { border-bottom-color: #fff; font-weight: 700; }
+.app-user { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.app-header-button { background: transparent; color: #fff; border-color: #fff; }
+.app-header-button:hover { background: #0e0f33; color: #fff; }
+
+.reason dt { font-weight: 700; }
+.reason dd { margin-left: 0; }
+
+/* ツリー: 下位の階層ほど右へ入れ、左に線を引く */
+.tree { max-width: 960px; }
+.tier { margin: 12px 0 0 20px; padding-left: 16px; border-left: 3px solid #c4c6dc; }
+.tier-title { font-size: 1rem; margin: 8px 0; }
+.tier-note { font-weight: 400; font-size: 0.75rem; margin-left: 12px; color: #595857; }
+.tier-empty { color: #595857; margin: 4px 0 8px; font-size: 0.875rem; }
+.node { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; border: 1px solid #c4c6dc; border-radius: 8px; background: #fff; margin-bottom: 8px; }
+.node-label { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.node-name { font-weight: 700; }
+.node-id { margin-left: 8px; font-size: 0.75rem; color: #595857; }
+.node-remove { margin-left: auto; }
+
+.seg { display: flex; border: 0; padding: 0; margin: 0; }
+.seg-opt { cursor: pointer; }
+.seg-face { display: inline-block; padding: 6px 12px; border: 1px solid #60668f; background: #fff; color: #0b1013; font-size: 0.875rem; line-height: 1.2; min-height: 32px; box-sizing: border-box; }
+.seg-opt:first-child .seg-face { border-radius: 8px 0 0 8px; }
+.seg-opt:last-child .seg-face { border-radius: 0 8px 8px 0; }
+.seg-opt + .seg-opt .seg-face { margin-left: -1px; }
+.seg-opt:hover .seg-face { background: #f4f4f8; }
+.seg-opt input:checked + .seg-face { font-weight: 700; color: #fff; position: relative; }
+.seg-allow input:checked + .seg-face { background: #007b43; border-color: #007b43; }
+.seg-deny input:checked + .seg-face { background: #b7282e; border-color: #b7282e; }
+.seg-none input:checked + .seg-face { background: #3b3f66; border-color: #3b3f66; }
+.seg-opt input:focus-visible + .seg-face { outline: 3px solid #17184b; outline-offset: 2px; z-index: 1; position: relative; }
+
+.add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 4px 0 12px; }
+.add-row .uk-input { width: 11rem; }
+.add-row input[type="number"] { width: 7rem; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

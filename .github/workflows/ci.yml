@@ -41,6 +41,11 @@ jobs:
       # 配布できる形（NuGet パッケージ）になっているかを、公開しなくても確かめる
       - name: パッケージを作る
         run: dotnet pack --no-build --no-restore -c Release -o artifacts
+      # サンプル（ソリューション外。パッケージ・テストには含めない）が、本体の変更で壊れていないかを確かめる
+      - name: サンプルをビルドする
+        run: |
+          dotnet restore samples/PolicyTreeSample --locked-mode
+          dotnet build samples/PolicyTreeSample --no-restore -c Release
       - name: パッケージを残す
         uses: actions/upload-artifact@v7
         with:
@@ -67,3 +72,4 @@ jobs:
       - run: bash scripts/sync-agents.sh --check
       - run: bash scripts/test-sync-reference.sh
       - run: bash scripts/reference-isolation-check.sh
+      - run: bash scripts/test-reference-isolation-check.sh

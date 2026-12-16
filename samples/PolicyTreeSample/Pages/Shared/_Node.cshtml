@@ -1,0 +1,22 @@
+@model NodeView
+<div class="node">
+    <div class="node-label">
+        @Icons.Of(Model.Icon)
+        <span class="node-name">@Model.Name</span>
+        @if (Model.IdText is not null) { <span class="node-id">@Model.IdText</span> }
+    </div>
+    <fieldset class="seg">
+        <legend class="visually-hidden">@Model.Name の指定</legend>
+        @foreach (var option in new[] { (LoginPolicyEffect.Allow, "許可", "check_circle", "allow"), (LoginPolicyEffect.Deny, "拒否", "block", "deny"), (LoginPolicyEffect.Unspecified, "未指定", "remove", "none") })
+        {
+            <label class="seg-opt seg-@option.Item4">
+                <input type="radio" class="visually-hidden" name="effect-@Model.Prefix" value="@option.Item1" checked="@(Model.Effect == option.Item1)">
+                <span class="seg-face">@Icons.Of(option.Item3)@option.Item2</span>
+            </label>
+        }
+    </fieldset>
+    @if (Model.RemoveOp is not null)
+    {
+        <button type="submit" name="op" value="@Model.RemoveOp" class="uk-button uk-button-default uk-button-small node-remove">@Icons.Of("delete")削除<span class="visually-hidden">（@Model.Name）</span></button>
+    }
+</div>

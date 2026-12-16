@@ -18,6 +18,20 @@ public enum MembershipCheck
     Failed
 }
 
+/// <summary>所属のうち、何を取るか（規則が使う分だけ取れば、Pleasanter の API の呼び出しを減らせる）。</summary>
+[Flags]
+public enum MembershipScope
+{
+    None = 0,
+    // 部署の ID だけ（本人確認の応答に含まれるので、追加の呼び出しは要らない）。名前・コードは空。
+    DepartmentId = 1,
+    // 部署の名前・コードも（api/depts/get を呼ぶ）。
+    DepartmentName = 2 | DepartmentId,
+    // 所属グループ（api/groups/get を呼ぶ）。
+    Groups = 4,
+    All = DepartmentName | Groups
+}
+
 public sealed record MembershipResult(MembershipCheck Status, PleasanterMembership? Membership = null);
 
 /// <summary>確認済みの本人の所属を取る経路。既定は Cookie の API（<see cref="PleasanterSsoClient.GetMembershipAsync"/>）。DB 経路はこの形で別に実装できる。</summary>

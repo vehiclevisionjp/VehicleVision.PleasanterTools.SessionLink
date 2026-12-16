@@ -7,6 +7,18 @@ public sealed record PleasanterSsoOptions
 {
     public required Uri BaseUrl { get; init; }
     public string CookieName { get; init; } = ".AspNetCore.Cookies";
+
+    /// <summary>転送する認証 Cookie の名前を足す（<see cref="CookieName"/> に加えて。それぞれの分割 <c>C1</c>… も対象）。</summary>
+    public IReadOnlyList<string> AdditionalCookieNames { get; init; } = [];
+
+    /// <summary>Cookie の値 1 つあたりの上限（文字数）。超える Cookie があれば転送しない。</summary>
+    public int MaxCookieValueLength { get; init; } = PleasanterSessionCookies.DefaultMaxValueLength;
+
+    /// <summary>
+    /// 本人確認を厳格にする（既定は <c>false</c>）。200 でも JSON ではない応答と、<c>TenantId</c> の無い（または不正な）応答を拒否する。
+    /// ログイン画面の HTML などを本人確認の成功と取り違えないため。
+    /// </summary>
+    public bool StrictVerification { get; init; }
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
     public bool AllowInternalHttp { get; init; }
     public bool RequireApiKey { get; init; }
@@ -43,6 +55,7 @@ public sealed class PleasanterSsoClient : IDisposable
             throw new ArgumentException("Pleasanter の接続先は末尾が / の HTTPS URL を指定してください。", nameof(options));
         }
         ArgumentException.ThrowIfNullOrWhiteSpace(options.CookieName);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxCookieValueLength, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.Timeout, TimeSpan.Zero);
         ArgumentNullException.ThrowIfNull(options.ApiKeyPolicy);
         options.ApiKeyPolicy.Validate();
@@ -53,7 +66,7 @@ public sealed class PleasanterSsoClient : IDisposable
             UseCookies = false,
             ConnectTimeout = TimeSpan.FromSeconds(5)
         }) { Timeout = Timeout.InfiniteTimeSpan };
-        verifier = new PleasanterSessionVerifier(client, url);
+        verifier = new PleasanterSessionVerifier(client, url, options.StrictVerification);
         membership = new PleasanterApiMembershipSource(client, url, options.Timeout);
     }
 
@@ -67,7 +80,7 @@ public sealed class PleasanterSsoClient : IDisposable
     public string? GetForwardingCookie(IEnumerable<string> cookieHeaders)
     {
         ArgumentNullException.ThrowIfNull(cookieHeaders);
-        return PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        return SelectCookie(cookieHeaders);
     }
 
     /// <summary>
@@ -87,11 +100,70 @@ public sealed class PleasanterSsoClient : IDisposable
             trustedClientIp, cancellationToken);
     }
 
+    /// <summary>
+    /// 規則が使う分だけ所属を取る。本人確認の結果（<paramref name="session"/>）を再利用するので、<c>api/users/get</c> を呼び直さない。
+    /// 部署の ID だけなら追加の呼び出しは 0 回、名前も要るなら <c>depts</c>、グループも要るなら <c>groups</c> を、同時に呼ぶ。
+    /// <paramref name="session"/> は同じ Cookie の <see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> の結果にする。
+    /// 本人・テナントが確認済みと一致しなければ <see cref="MembershipCheck.Failed"/>。
+    /// </summary>
+    public Task<MembershipResult> GetMembershipAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        MembershipScope scope, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Status != SessionCheck.Verified)
+        {
+            return Task.FromResult(new MembershipResult(MembershipCheck.Failed));
+        }
+        return membership.ReadAsync(tenantId, session.UserId, GetForwardingCookie(cookieHeaders), trustedClientIp, scope, session,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// まとめた口。確認済みの本人の所属を取り（<see cref="GetMembershipAsync"/>）、規則で評価して、判定（理由つき）を返す。
+    /// 所属を取れなかった場合（<see cref="MembershipCheck.Found"/> 以外）は拒否側に倒す。ログインの流れの外（ログイン後の再確認など）でも使える。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="confirmedUserId"><see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> で確認した本人の ID だけを渡す。他人の ID を渡さない。</param>
+    /// <param name="rules">アプリが保持する規則。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    public async Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, int confirmedUserId,
+        LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(rules);
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, confirmedUserId, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
+        }
+        return new(LoginPolicyEvaluator.Evaluate(rules, confirmedUserId, result.Membership), MembershipCheck.Found);
+    }
+
+    /// <summary>
+    /// 本人確認の結果（<paramref name="session"/>）を再利用して、規則を評価する。木の評価は ID だけを使うので、部署の名前は取らず、
+    /// <c>api/users/get</c> も呼び直さない（呼び出しは、グループの所属の 1 回だけ）。<paramref name="session"/> は同じ Cookie の本人確認の結果にする。
+    /// </summary>
+    public async Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(rules);
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, session,
+            MembershipScope.DepartmentId | MembershipScope.Groups, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
+        }
+        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
+    }
+
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
     public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
         CancellationToken cancellationToken = default)
     {
-        var cookie = PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        var cookie = SelectCookie(cookieHeaders);
         if (cookie is null)
         {
             return new(SessionCheck.NotLoggedIn);
@@ -180,9 +252,12 @@ public sealed class PleasanterSsoClient : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(SessionCheck.Failed);
+            return new(SessionCheck.Failed) { FailureReason = SessionFailureReason.Timeout };
         }
     }
+
+    private string? SelectCookie(IEnumerable<string> cookieHeaders) =>
+        PleasanterSessionCookies.Select(cookieHeaders, [options.CookieName, .. options.AdditionalCookieNames], options.MaxCookieValueLength);
 
     private async Task RequestApiKeyAsync(string cookie, IPAddress? trustedClientIp, CancellationToken cancellationToken)
     {

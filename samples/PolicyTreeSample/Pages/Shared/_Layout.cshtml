@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] - 権限ツリーのサンプル</title>
+    <link rel="stylesheet" href="~/lib/uikit/uikit.min.css">
+    <link rel="stylesheet" href="~/css/uikit-theme-explicit.css">
+    <link rel="stylesheet" href="~/css/app-fonts.css">
+    <link rel="stylesheet" href="~/css/app.css">
+    <script src="~/lib/uikit/uikit.min.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">本文へ移動</a>
+    <header class="app-header">
+        <div class="uk-container uk-flex uk-flex-middle uk-flex-wrap app-header-row">
+            <a class="app-brand" href="/">@Icons.Of("account_tree")<span>権限ツリーのサンプル</span></a>
+            <nav aria-label="メイン" class="app-nav">
+                <a href="/" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? "page" : null)">ホーム</a>
+                <a href="/Policy" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/Policy" ? "page" : null)">権限ツリー</a>
+            </nav>
+            <div class="app-user">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <span>@Icons.Of("person")<span class="visually-hidden">ログイン中: </span>@User.Identity.Name</span>
+                    <form method="post" asp-page="/Index" asp-page-handler="SignOut">
+                        <button type="submit" class="uk-button uk-button-default uk-button-small app-header-button">@Icons.Of("logout")ログアウト</button>
+                    </form>
+                }
+                else
+                {
+                    <span>@Icons.Of("lock")未ログイン</span>
+                }
+            </div>
+        </div>
+    </header>
+    <main id="main" class="uk-container uk-margin-medium-top uk-margin-large-bottom">
+        @RenderBody()
+    </main>
+    <footer class="uk-container uk-margin-large-bottom">
+        <p class="uk-text-meta">サンプルアプリ。認証のない編集画面を持つため、手元の確認用です（本番では管理者に限定します）。</p>
+    </footer>
+</body>
+</html>

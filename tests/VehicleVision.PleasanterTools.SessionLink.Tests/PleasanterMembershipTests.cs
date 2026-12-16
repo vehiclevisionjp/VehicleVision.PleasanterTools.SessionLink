@@ -22,10 +22,12 @@ public sealed class PleasanterMembershipTests
         Assert.Equal(MembershipCheck.Found, result.Status);
         Assert.Equal([new PleasanterDepartment(7, "D7", "営業")], result.Membership!.Departments);
         Assert.Equal([new PleasanterGroup(3, "G3"), new PleasanterGroup(4, "G4")], result.Membership.Groups);
-        Assert.Equal(["/app/api/users/get", "/app/api/depts/get", "/app/api/groups/get"], http.Paths);
-        Assert.Contains("\"GroupMembers\":\"[42]\"", http.Bodies[2]);
+        // 本人確認の後、部署とグループは同時に呼ぶので順序は問わない。
+        Assert.Equal("/app/api/users/get", http.Paths[0]);
+        Assert.Equivalent(new[] { "/app/api/depts/get", "/app/api/groups/get" }, http.Paths.Skip(1).ToArray());
+        Assert.Contains("\"GroupMembers\":\"[42]\"", http.Bodies[http.Paths.IndexOf("/app/api/groups/get")]);
         Assert.Contains("Own", http.Bodies[0]);
-        Assert.Contains("Own", http.Bodies[1]);
+        Assert.Contains("Own", http.Bodies[http.Paths.IndexOf("/app/api/depts/get")]);
         Assert.All(http.Cookies, c => Assert.Equal(".AspNetCore.Cookies=session", c));
     }
 
@@ -36,7 +38,7 @@ public sealed class PleasanterMembershipTests
         using var sso = Create(http);
         var result = await sso.GetMembershipAsync(Cookies, 1, 42);
         Assert.Empty(result.Membership!.Departments);
-        Assert.Equal(["/app/api/users/get", "/app/api/groups/get"], http.Paths);
+        Assert.Equal(["/app/api/users/get", "/app/api/groups/get"], http.Paths.ToArray());
     }
 
     [Fact]
@@ -124,9 +126,13 @@ public sealed class PleasanterMembershipTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Paths.Add(request.RequestUri!.AbsolutePath);
-            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
-            Cookies.Add(Assert.Single(request.Headers.GetValues("Cookie")));
+            var requestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            lock (Paths)
+            {
+                Paths.Add(request.RequestUri!.AbsolutePath);
+                Bodies.Add(requestBody);
+                Cookies.Add(Assert.Single(request.Headers.GetValues("Cookie")));
+            }
             var body = request.RequestUri.AbsolutePath switch
             {
                 "/app/api/users/get" => Rows(UserRow),
