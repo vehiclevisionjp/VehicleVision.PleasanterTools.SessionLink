@@ -166,7 +166,7 @@ public sealed class PleasanterSsoClient : IDisposable
         var cookie = SelectCookie(cookieHeaders);
         if (cookie is null)
         {
-            return new(SessionCheck.NotLoggedIn);
+            return new(SessionCheck.NotLoggedIn) { FailureReason = SessionFailureReason.NoCookie };
         }
         return await VerifyAsync(cookie, trustedClientIp, cancellationToken);
     }
