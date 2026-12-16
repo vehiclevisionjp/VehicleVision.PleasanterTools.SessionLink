@@ -36,7 +36,7 @@ public enum ApiKeyRequirement
 }
 
 /// <summary>Pleasanter の認証 Cookie で本人を確認し、設定に応じて未発行の API キーを本人として発行する。</summary>
-public sealed class PleasanterSsoClient : IDisposable
+public sealed class PleasanterSsoClient : IPleasanterSsoClient, IDisposable
 {
     private readonly PleasanterSsoOptions options;
     private readonly PleasanterSessionVerifier verifier;
