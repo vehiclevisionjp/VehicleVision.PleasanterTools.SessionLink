@@ -17,9 +17,34 @@ public enum SessionCheck
     Failed
 }
 
+/// <summary>本人確認が <see cref="SessionCheck.Failed"/> などになった細かい理由。呼び出し側の監査用で、利用者には見せない。</summary>
+public enum SessionFailureReason
+{
+    None,
+    // 3xx（ログイン画面などへのリダイレクト）。
+    Redirect,
+    // 200 だが JSON ではない（厳格な検査のとき）。
+    NotJson,
+    // 想定外のステータス。
+    UnexpectedStatus,
+    // 応答が大きすぎる。
+    ResponseTooLarge,
+    // 時間切れ。
+    Timeout,
+    // 通信できない。
+    Unreachable,
+    // JSON の形が想定と違う（本人行・ID・TenantId・LoginId など）。
+    UnexpectedShape,
+    // 本人行が 1 件ではない。
+    NotSingle
+}
+
 // 本人確認の結果。応答本文は保持せず、確認できた本人の情報だけを持つ。
 public sealed record SessionResult(SessionCheck Status, int UserId = 0, string LoginId = "", int? TenantId = null)
 {
+    /// <summary>確認できなかった細かい理由（監査用。利用者には見せない）。確認できたときは <see cref="SessionFailureReason.None"/>。</summary>
+    public SessionFailureReason FailureReason { get; init; }
+
     /// <summary>本人行の表示名。本人照合や認可には使わない。</summary>
     public string? DisplayName { get; init; }
 
@@ -29,7 +54,7 @@ public sealed record SessionResult(SessionCheck Status, int UserId = 0, string L
 
 // 利用者の Cookie で Pleasanter の POST /api/users/get（UserId: Own）を呼び、本人を確かめる。
 // Cookie は呼び出しごとのヘッダーにだけ置く。共有の HTTP クライアントや Cookie コンテナへは保存しない。
-internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
+internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl, bool strict = false)
 {
     private const string OwnBody = """{"ApiVersion":1.1,"View":{"ColumnFilterHash":{"UserId":"[\"Own\"]"}}}""";
     private const int MaxResponseBytes = 262144;
@@ -52,16 +77,24 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             // 応答の Set-Cookie は利用者へ返さず、読まない。
-            switch ((int)response.StatusCode)
+            var code = (int)response.StatusCode;
+            switch (code)
             {
                 case 401:
                     return new SessionResult(SessionCheck.NotLoggedIn);
                 case 403:
                     return new SessionResult(SessionCheck.ApiUnavailable);
                 case 200:
-                    return Parse(await ReadLimitedAsync(response.Content, cancellationToken));
+                    if (strict && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true)
+                    {
+                        return Failed(SessionFailureReason.NotJson);
+                    }
+
+                    return Parse(await ReadLimitedAsync(response.Content, cancellationToken), strict);
+                case >= 300 and < 400:
+                    return Failed(SessionFailureReason.Redirect);
                 default:
-                    return new SessionResult(SessionCheck.Failed);
+                    return Failed(SessionFailureReason.UnexpectedStatus);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
@@ -71,9 +104,11 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
                 throw;
             }
 
-            return new SessionResult(SessionCheck.Failed);
+            return Failed(ex is TaskCanceledException ? SessionFailureReason.Timeout : SessionFailureReason.Unreachable);
         }
     }
+
+    private static SessionResult Failed(SessionFailureReason reason) => new(SessionCheck.Failed) { FailureReason = reason };
 
     // 応答は 1 件の本人行だけのはずなので、大きい応答は読まずに拒否する。
     private static async Task<byte[]?> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken)
@@ -97,11 +132,11 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
 
     // 応答の検証: ステータス（本文の StatusCode）、件数（TotalCount と Data が 1 件）、ID（正の整数）、
     // テナント（含まれていれば呼び出し側の TenantId と照合できるように返す）。
-    internal static SessionResult Parse(byte[]? body)
+    internal static SessionResult Parse(byte[]? body, bool requireTenant = false)
     {
         if (body is null)
         {
-            return new SessionResult(SessionCheck.Failed);
+            return Failed(SessionFailureReason.ResponseTooLarge);
         }
 
         try
@@ -110,24 +145,29 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !Number(root, "StatusCode", out var status) || status != 200
                 || !root.TryGetProperty("Response", out var response) || response.ValueKind != JsonValueKind.Object
-                || !Number(response, "TotalCount", out var total) || total != 1
-                || !response.TryGetProperty("Data", out var data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() != 1)
+                || !Number(response, "TotalCount", out var total)
+                || !response.TryGetProperty("Data", out var data) || data.ValueKind != JsonValueKind.Array)
             {
-                return new SessionResult(SessionCheck.Failed);
+                return Failed(SessionFailureReason.UnexpectedShape);
+            }
+
+            if (total != 1 || data.GetArrayLength() != 1)
+            {
+                return Failed(SessionFailureReason.NotSingle);
             }
 
             var row = data[0];
             if (row.ValueKind != JsonValueKind.Object || !Number(row, "UserId", out var userId) || userId is <= 0 or > int.MaxValue)
             {
-                return new SessionResult(SessionCheck.Failed);
+                return Failed(SessionFailureReason.UnexpectedShape);
             }
 
             int? tenant = null;
-            if (row.TryGetProperty("TenantId", out _))
+            if (row.TryGetProperty("TenantId", out _) || requireTenant)
             {
                 if (!Number(row, "TenantId", out var tenantId) || tenantId is <= 0 or > int.MaxValue)
                 {
-                    return new SessionResult(SessionCheck.Failed);
+                    return Failed(SessionFailureReason.UnexpectedShape);
                 }
 
                 tenant = (int)tenantId;
@@ -136,7 +176,7 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
             var loginId = row.TryGetProperty("LoginId", out var login) && login.ValueKind == JsonValueKind.String ? login.GetString() ?? "" : "";
             if (string.IsNullOrWhiteSpace(loginId))
             {
-                return new SessionResult(SessionCheck.Failed);
+                return Failed(SessionFailureReason.UnexpectedShape);
             }
             var displayName = row.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String
                 ? name.GetString()?.Trim()
@@ -150,7 +190,7 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
         }
         catch (JsonException)
         {
-            return new SessionResult(SessionCheck.Failed);
+            return Failed(SessionFailureReason.UnexpectedShape);
         }
     }
 
@@ -178,8 +218,17 @@ public static class PleasanterSessionCookies
 {
     private const int MaxLength = 8192;
 
+    /// <summary>Cookie の値 1 つあたりの既定の上限（文字数）。</summary>
+    public const int DefaultMaxValueLength = 4096;
+
     // 要求の Cookie ヘッダーから、許可した名前だけを取り出して 1 つの値にする。該当がなければ null。
-    public static string? Select(IEnumerable<string> headers, string cookieName)
+    public static string? Select(IEnumerable<string> headers, string cookieName) =>
+        Select(headers, [cookieName], DefaultMaxValueLength);
+
+    /// <summary>
+    /// 複数の認証 Cookie 名（それぞれの分割 <c>C1</c>… を含む）だけを取り出す。値が <paramref name="maxValueLength"/> を超える Cookie があれば <c>null</c>。
+    /// </summary>
+    public static string? Select(IEnumerable<string> headers, IReadOnlyCollection<string> cookieNames, int maxValueLength = DefaultMaxValueLength)
     {
         var picked = new List<string>();
         foreach (var header in headers)
@@ -199,9 +248,14 @@ public static class PleasanterSessionCookies
 
                 var name = part[..separator];
                 var value = part[(separator + 1)..];
-                if (!Allowed(name, cookieName) || !SafeValue(value))
+                if (!cookieNames.Any(cookieName => Allowed(name, cookieName)) || !SafeValue(value))
                 {
                     continue;
+                }
+
+                if (value.Length > maxValueLength)
+                {
+                    return null;
                 }
 
                 picked.Add(part);
