@@ -45,6 +45,19 @@ public sealed class PleasanterSsoClient : IDisposable
     private readonly SemaphoreSlim issuanceLock = new(1);
 
     public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler = null)
+        : this(options, handler, disposeHandler: true)
+    {
+    }
+
+    /// <summary>
+    /// 渡したハンドラーを破棄するかを選んで作る。<paramref name="disposeHandler"/> が <c>false</c> なら、このクライアントを破棄してもハンドラーは破棄しない。
+    /// 設定が変わるたびにクライアントを作り直し、ハンドラーは共有する（<c>IHttpMessageHandlerFactory</c> などから得る）場合に使う。
+    /// 共有のハンドラーは、Cookie を覚えない（<c>UseCookies = false</c>）・リダイレクトを辿らない（<c>AllowAutoRedirect = false</c>）設定にすること。
+    /// </summary>
+    /// <param name="options">接続先と本人確認の設定。</param>
+    /// <param name="handler">通信に使うハンドラー。<c>null</c> なら既定のハンドラーを作り、<paramref name="disposeHandler"/> にかかわらず破棄する。</param>
+    /// <param name="disposeHandler">このクライアントの破棄で <paramref name="handler"/> も破棄するか。</param>
+    public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler, bool disposeHandler)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.BaseUrl);
@@ -65,7 +78,7 @@ public sealed class PleasanterSsoClient : IDisposable
             AllowAutoRedirect = false,
             UseCookies = false,
             ConnectTimeout = TimeSpan.FromSeconds(5)
-        }) { Timeout = Timeout.InfiniteTimeSpan };
+        }, handler is null || disposeHandler) { Timeout = Timeout.InfiniteTimeSpan };
         verifier = new PleasanterSessionVerifier(client, url, options.StrictVerification);
         membership = new PleasanterApiMembershipSource(client, url, options.Timeout);
     }
