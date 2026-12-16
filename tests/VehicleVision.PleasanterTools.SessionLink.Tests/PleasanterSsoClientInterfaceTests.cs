@@ -17,6 +17,21 @@ public sealed class PleasanterSsoClientInterfaceTests
     }
 
     [Fact]
+    public void 差し替え口はPleasanterSsoClientの公開メソッドをすべて持つ()
+    {
+        // 後から PleasanterSsoClient に公開メソッドを足したときに、差し替え口への追加漏れを見つける（破棄は含めない）。
+        static string Signature(System.Reflection.MethodInfo method) =>
+            $"{method.ReturnType} {method.Name}({string.Join(",", method.GetParameters().Select(p => p.ParameterType))})";
+        var expected = typeof(PleasanterSsoClient)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName && m.Name != nameof(IDisposable.Dispose))
+            .Select(Signature)
+            .Order();
+        var actual = typeof(IPleasanterSsoClient).GetMethods().Select(Signature).Order();
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
     public void 引き継ぎの公開の構築子は1つのまま()
     {
         // DI（Microsoft.Extensions.DependencyInjection）が構築子を選ぶときに、あいまいにならないようにする。
@@ -108,6 +123,10 @@ public sealed class PleasanterSsoClientInterfaceTests
         public Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
             LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(Policy);
+
+        public Task<LoginAccessOutcome> EvaluateLoginAccessAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+            LoginAccessRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginAccessOutcome(LoginAccessDecision.Allow));
 
         public Task<ApiKeyRequirement> EnsureApiKeyAsync(IEnumerable<string> cookieHeaders, int tenantId,
             IPleasanterApiKeyStatusStore store, int? confirmedUserId = null, IPAddress? trustedClientIp = null,

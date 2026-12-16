@@ -35,6 +35,10 @@ public interface IPleasanterSsoClient
     Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
         LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default);
 
+    /// <inheritdoc cref="PleasanterSsoClient.EvaluateLoginAccessAsync(IEnumerable{string}, int, SessionResult, LoginAccessRules, IPAddress?, CancellationToken)"/>
+    Task<LoginAccessOutcome> EvaluateLoginAccessAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        LoginAccessRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default);
+
     /// <inheritdoc cref="PleasanterSsoClient.EnsureApiKeyAsync(IEnumerable{string}, int, IPleasanterApiKeyStatusStore, int?, IPAddress?, CancellationToken)"/>
     Task<ApiKeyRequirement> EnsureApiKeyAsync(IEnumerable<string> cookieHeaders, int tenantId,
         IPleasanterApiKeyStatusStore store, int? confirmedUserId = null, IPAddress? trustedClientIp = null,
