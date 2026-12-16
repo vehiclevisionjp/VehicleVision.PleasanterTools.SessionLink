@@ -3,10 +3,11 @@ using System.Net.Http.Headers;
 
 namespace VehicleVision.PleasanterTools.SessionLink;
 
-public sealed record PleasanterSsoOptions
+/// <summary>本人確認の設定。コードで組み立てるか、<see cref="FromValues(Func{string, string?}, string, string?)"/> で設定の値から読む。</summary>
+public sealed partial record PleasanterSsoOptions
 {
     public required Uri BaseUrl { get; init; }
-    public string CookieName { get; init; } = ".AspNetCore.Cookies";
+    public string CookieName { get; init; } = DefaultCookieName;
 
     /// <summary>転送する認証 Cookie の名前を足す（<see cref="CookieName"/> に加えて。それぞれの分割 <c>C1</c>… も対象）。</summary>
     public IReadOnlyList<string> AdditionalCookieNames { get; init; } = [];
@@ -19,7 +20,7 @@ public sealed record PleasanterSsoOptions
     /// ログイン画面の HTML などを本人確認の成功と取り違えないため。
     /// </summary>
     public bool StrictVerification { get; init; }
-    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
     public bool AllowInternalHttp { get; init; }
     public bool RequireApiKey { get; init; }
     public PleasanterApiKeyPolicy ApiKeyPolicy { get; init; } = new();
