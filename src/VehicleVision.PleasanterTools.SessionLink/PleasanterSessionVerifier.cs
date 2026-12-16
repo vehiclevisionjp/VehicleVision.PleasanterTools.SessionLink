@@ -22,6 +22,9 @@ public sealed record SessionResult(SessionCheck Status, int UserId = 0, string L
 {
     /// <summary>本人行の表示名。本人照合や認可には使わない。</summary>
     public string? DisplayName { get; init; }
+
+    /// <summary>本人行の部署 ID（応答に正しい値があったときだけ。無い・不正なときは <c>null</c>）。所属の取得で本人確認の応答を再利用するために持つ。</summary>
+    public int? DeptId { get; init; }
 }
 
 // 利用者の Cookie で Pleasanter の POST /api/users/get（UserId: Own）を呼び、本人を確かめる。
@@ -138,8 +141,10 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl)
             var displayName = row.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String
                 ? name.GetString()?.Trim()
                 : null;
+            int? deptId = Number(row, "DeptId", out var dept) && dept is >= 0 and <= int.MaxValue ? (int)dept : null;
             return new SessionResult(SessionCheck.Verified, (int)userId, loginId, tenant)
             {
+                DeptId = deptId,
                 DisplayName = string.IsNullOrEmpty(displayName) ? null : displayName,
             };
         }

@@ -109,7 +109,7 @@ public sealed class PleasanterSessionHandoff(PleasanterSsoClient client)
                 var rules = await policyAsync(session, cancellationToken);
                 policy = rules is null
                     ? LoginPolicyOutcome.Denied("規則を取得できないため拒否")
-                    : await client.EvaluateLoginPolicyAsync(cookieHeaders, tenantId, session.UserId, rules, trustedClientIp,
+                    : await client.EvaluateLoginPolicyAsync(cookieHeaders, tenantId, session, rules, trustedClientIp,
                         cancellationToken);
             }
             if (!policy.Allowed)
