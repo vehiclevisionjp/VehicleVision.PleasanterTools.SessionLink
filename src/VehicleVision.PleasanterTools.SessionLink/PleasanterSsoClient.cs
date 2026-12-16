@@ -7,6 +7,18 @@ public sealed record PleasanterSsoOptions
 {
     public required Uri BaseUrl { get; init; }
     public string CookieName { get; init; } = ".AspNetCore.Cookies";
+
+    /// <summary>転送する認証 Cookie の名前を足す（<see cref="CookieName"/> に加えて。それぞれの分割 <c>C1</c>… も対象）。</summary>
+    public IReadOnlyList<string> AdditionalCookieNames { get; init; } = [];
+
+    /// <summary>Cookie の値 1 つあたりの上限（文字数）。超える Cookie があれば転送しない。</summary>
+    public int MaxCookieValueLength { get; init; } = PleasanterSessionCookies.DefaultMaxValueLength;
+
+    /// <summary>
+    /// 本人確認を厳格にする（既定は <c>false</c>）。200 でも JSON ではない応答と、<c>TenantId</c> の無い（または不正な）応答を拒否する。
+    /// ログイン画面の HTML などを本人確認の成功と取り違えないため。
+    /// </summary>
+    public bool StrictVerification { get; init; }
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
     public bool AllowInternalHttp { get; init; }
     public bool RequireApiKey { get; init; }
@@ -43,6 +55,7 @@ public sealed class PleasanterSsoClient : IDisposable
             throw new ArgumentException("Pleasanter の接続先は末尾が / の HTTPS URL を指定してください。", nameof(options));
         }
         ArgumentException.ThrowIfNullOrWhiteSpace(options.CookieName);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxCookieValueLength, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.Timeout, TimeSpan.Zero);
         ArgumentNullException.ThrowIfNull(options.ApiKeyPolicy);
         options.ApiKeyPolicy.Validate();
@@ -53,7 +66,7 @@ public sealed class PleasanterSsoClient : IDisposable
             UseCookies = false,
             ConnectTimeout = TimeSpan.FromSeconds(5)
         }) { Timeout = Timeout.InfiniteTimeSpan };
-        verifier = new PleasanterSessionVerifier(client, url);
+        verifier = new PleasanterSessionVerifier(client, url, options.StrictVerification);
         membership = new PleasanterApiMembershipSource(client, url, options.Timeout);
     }
 
@@ -67,7 +80,7 @@ public sealed class PleasanterSsoClient : IDisposable
     public string? GetForwardingCookie(IEnumerable<string> cookieHeaders)
     {
         ArgumentNullException.ThrowIfNull(cookieHeaders);
-        return PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        return SelectCookie(cookieHeaders);
     }
 
     /// <summary>
@@ -113,7 +126,7 @@ public sealed class PleasanterSsoClient : IDisposable
     public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
         CancellationToken cancellationToken = default)
     {
-        var cookie = PleasanterSessionCookies.Select(cookieHeaders, options.CookieName);
+        var cookie = SelectCookie(cookieHeaders);
         if (cookie is null)
         {
             return new(SessionCheck.NotLoggedIn);
@@ -202,9 +215,12 @@ public sealed class PleasanterSsoClient : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(SessionCheck.Failed);
+            return new(SessionCheck.Failed) { FailureReason = SessionFailureReason.Timeout };
         }
     }
+
+    private string? SelectCookie(IEnumerable<string> cookieHeaders) =>
+        PleasanterSessionCookies.Select(cookieHeaders, [options.CookieName, .. options.AdditionalCookieNames], options.MaxCookieValueLength);
 
     private async Task RequestApiKeyAsync(string cookie, IPAddress? trustedClientIp, CancellationToken cancellationToken)
     {
