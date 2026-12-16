@@ -8,6 +8,34 @@ public sealed class PleasanterSsoTests
 {
     private static readonly string[] Cookies = [".AspNetCore.Cookies=session; .AspNetCore.CookiesC1=chunk; private=ignored"];
 
+    [Theory]
+    [InlineData(",\"Name\":\" 山田 太郎 \"", "山田 太郎")]
+    [InlineData(",\"Name\":\" \"", null)]
+    [InlineData(",\"Name\":42", null)]
+    [InlineData("", null)]
+    public async Task 確認済み本人行の表示名を表示用途として返す(string nameProperty, string? expected)
+    {
+        var body = $$$"""{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":42,"TenantId":1,"LoginId":"user"{{{nameProperty}}}}]}}""";
+        using var handler = new DisplayNameResponseHandler(body);
+        using var sso = new PleasanterSsoClient(
+            new PleasanterSsoOptions { BaseUrl = new Uri("https://pleasanter.test/") }, handler);
+
+        var result = await sso.VerifyAsync(Cookies);
+
+        Assert.Equal(SessionCheck.Verified, result.Status);
+        Assert.Equal("user", result.LoginId);
+        Assert.Equal(expected, result.DisplayName);
+    }
+
+    private sealed class DisplayNameResponseHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+    }
+
     [Fact]
     public async Task 既定は発行機能が無効で問い合わせもしない()
     {
