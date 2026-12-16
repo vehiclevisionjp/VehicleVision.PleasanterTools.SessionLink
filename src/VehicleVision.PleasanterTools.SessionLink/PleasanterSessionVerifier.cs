@@ -50,6 +50,12 @@ public sealed record SessionResult(SessionCheck Status, int UserId = 0, string L
 
     /// <summary>本人行の部署 ID（応答に正しい値があったときだけ。無い・不正なときは <c>null</c>）。所属の取得で本人確認の応答を再利用するために持つ。</summary>
     public int? DeptId { get; init; }
+
+    /// <summary>
+    /// 本人行のテナント管理者の印（<c>TenantManager</c>）。応答に真偽値があったときだけ値を持ち、無い・型が違うときは <c>null</c>。
+    /// 認可に使うときは、<c>true</c> のときだけ管理者として扱い、<c>null</c> と <c>false</c> は管理者ではないとして扱う（fail-closed）。
+    /// </summary>
+    public bool? TenantManager { get; init; }
 }
 
 // 利用者の Cookie で Pleasanter の POST /api/users/get（UserId: Own）を呼び、本人を確かめる。
@@ -182,9 +188,19 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl, 
                 ? name.GetString()?.Trim()
                 : null;
             int? deptId = Number(row, "DeptId", out var dept) && dept is >= 0 and <= int.MaxValue ? (int)dept : null;
+            // 真偽値だけを受け付ける。文字列や数値は推測で読み替えず null にする（認可で使うので、取り違えを避ける）。
+            bool? tenantManager = row.TryGetProperty("TenantManager", out var manager)
+                ? manager.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => null
+                }
+                : null;
             return new SessionResult(SessionCheck.Verified, (int)userId, loginId, tenant)
             {
                 DeptId = deptId,
+                TenantManager = tenantManager,
                 DisplayName = string.IsNullOrEmpty(displayName) ? null : displayName,
             };
         }
