@@ -17,9 +17,26 @@ public enum SessionHandoffResult
 public sealed record SessionHandoffOutcome(SessionHandoffResult Result, LoginPolicyOutcome? Policy = null);
 
 /// <summary>Pleasanter で確認した本人の情報を使って、アプリの認証セッションを開始する。</summary>
-public sealed class PleasanterSessionHandoff(PleasanterSsoClient client)
+public sealed class PleasanterSessionHandoff
 {
-    private readonly PleasanterSsoClient client = client ?? throw new ArgumentNullException(nameof(client));
+    private readonly IPleasanterSsoClient client;
+
+    public PleasanterSessionHandoff(PleasanterSsoClient client)
+        : this((IPleasanterSsoClient)client)
+    {
+    }
+
+    // 公開の構築子を 1 つに保つ（DI の構築子の選択があいまいにならないように）。差し替え口からは Create で作る。
+    private PleasanterSessionHandoff(IPleasanterSsoClient client)
+    {
+        this.client = client ?? throw new ArgumentNullException(nameof(client));
+    }
+
+    /// <summary>
+    /// 差し替え口（<see cref="IPleasanterSsoClient"/>）から作る。アプリの試験で、偽の本人確認を使って引き継ぎを試すときに使う。
+    /// 本番では <see cref="PleasanterSsoClient"/> を受ける構築子を使う。
+    /// </summary>
+    public static PleasanterSessionHandoff Create(IPleasanterSsoClient client) => new(client);
 
     /// <summary>未認証の利用者を確認し、アプリが許可した場合にだけサインイン処理を呼ぶ。</summary>
     /// <param name="cookieHeaders">アプリが受信した Cookie ヘッダー。</param>
