@@ -101,6 +101,25 @@ public sealed class PleasanterSsoClient : IDisposable
     }
 
     /// <summary>
+    /// 規則が使う分だけ所属を取る。本人確認の結果（<paramref name="session"/>）を再利用するので、<c>api/users/get</c> を呼び直さない。
+    /// 部署の ID だけなら追加の呼び出しは 0 回、名前も要るなら <c>depts</c>、グループも要るなら <c>groups</c> を、同時に呼ぶ。
+    /// <paramref name="session"/> は同じ Cookie の <see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> の結果にする。
+    /// 本人・テナントが確認済みと一致しなければ <see cref="MembershipCheck.Failed"/>。
+    /// </summary>
+    public Task<MembershipResult> GetMembershipAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        MembershipScope scope, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Status != SessionCheck.Verified)
+        {
+            return Task.FromResult(new MembershipResult(MembershipCheck.Failed));
+        }
+        return membership.ReadAsync(tenantId, session.UserId, GetForwardingCookie(cookieHeaders), trustedClientIp, scope, session,
+            cancellationToken);
+    }
+
+    /// <summary>
     /// まとめた口。確認済みの本人の所属を取り（<see cref="GetMembershipAsync"/>）、規則で評価して、判定（理由つき）を返す。
     /// 所属を取れなかった場合（<see cref="MembershipCheck.Found"/> 以外）は拒否側に倒す。ログインの流れの外（ログイン後の再確認など）でも使える。
     /// </summary>
@@ -120,6 +139,24 @@ public sealed class PleasanterSsoClient : IDisposable
             return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
         }
         return new(LoginPolicyEvaluator.Evaluate(rules, confirmedUserId, result.Membership), MembershipCheck.Found);
+    }
+
+    /// <summary>
+    /// 本人確認の結果（<paramref name="session"/>）を再利用して、規則を評価する。木の評価は ID だけを使うので、部署の名前は取らず、
+    /// <c>api/users/get</c> も呼び直さない（呼び出しは、グループの所属の 1 回だけ）。<paramref name="session"/> は同じ Cookie の本人確認の結果にする。
+    /// </summary>
+    public async Task<LoginPolicyOutcome> EvaluateLoginPolicyAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        LoginPolicyRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(rules);
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, session,
+            MembershipScope.DepartmentId | MembershipScope.Groups, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
+        }
+        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
     }
 
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>

@@ -20,8 +20,13 @@ internal sealed class PleasanterApiMembershipSource(HttpClient client, Uri baseU
         public void Dispose() => document?.Dispose();
     }
 
+    public Task<MembershipResult> ReadAsync(int tenantId, int confirmedUserId, string? forwardingCookie,
+        IPAddress? trustedClientIp, CancellationToken cancellationToken) =>
+        ReadAsync(tenantId, confirmedUserId, forwardingCookie, trustedClientIp, MembershipScope.All, null, cancellationToken);
+
+    // verified を渡すと、本人確認の応答を再利用して api/users/get を省く（同じ Cookie で確認した結果であること）。
     public async Task<MembershipResult> ReadAsync(int tenantId, int confirmedUserId, string? forwardingCookie,
-        IPAddress? trustedClientIp, CancellationToken cancellationToken)
+        IPAddress? trustedClientIp, MembershipScope scope, SessionResult? verified, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tenantId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(confirmedUserId);
@@ -33,7 +38,7 @@ internal sealed class PleasanterApiMembershipSource(HttpClient client, Uri baseU
         limit.CancelAfter(timeout);
         try
         {
-            return await ReadCoreAsync(tenantId, confirmedUserId, forwardingCookie, trustedClientIp, limit.Token);
+            return await ReadCoreAsync(tenantId, confirmedUserId, forwardingCookie, trustedClientIp, scope, verified, limit.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -42,28 +47,79 @@ internal sealed class PleasanterApiMembershipSource(HttpClient client, Uri baseU
     }
 
     private async Task<MembershipResult> ReadCoreAsync(int tenantId, int confirmedUserId, string cookie,
-        IPAddress? ip, CancellationToken cancellationToken)
+        IPAddress? ip, MembershipScope scope, SessionResult? verified, CancellationToken cancellationToken)
     {
-        using var users = await PostAsync("api/users/get", UsersBody, cookie, ip, cancellationToken);
-        if (users.Status != MembershipCheck.Found)
+        long deptId;
+        if (verified is { Status: SessionCheck.Verified, DeptId: { } reusedDept })
         {
-            return new(users.Status);
+            // 本人確認の応答を再利用する。確認済みの本人・テナントと一致しなければ失敗にする（呼び出しを省いても検査は省かない）。
+            if (verified.UserId != confirmedUserId || verified.TenantId is { } verifiedTenant && verifiedTenant != tenantId)
+            {
+                return new(MembershipCheck.Failed);
+            }
+            deptId = reusedDept;
         }
-        if (users.Rows is not { Length: 1 } userRows || !Number(userRows[0], "UserId", out var userId) || userId != confirmedUserId
-            || userRows[0].TryGetProperty("TenantId", out _) && (!Number(userRows[0], "TenantId", out var tenant) || tenant != tenantId))
+        else
         {
-            return new(MembershipCheck.Failed);
-        }
-        var deptId = 0L;
-        if (userRows[0].TryGetProperty("DeptId", out _) && (!Number(userRows[0], "DeptId", out deptId) || deptId is < 0 or > int.MaxValue))
-        {
-            return new(MembershipCheck.Failed);
+            using var users = await PostAsync("api/users/get", UsersBody, cookie, ip, cancellationToken);
+            if (users.Status != MembershipCheck.Found)
+            {
+                return new(users.Status);
+            }
+            if (users.Rows is not { Length: 1 } userRows || !Number(userRows[0], "UserId", out var userId) || userId != confirmedUserId
+                || userRows[0].TryGetProperty("TenantId", out _) && (!Number(userRows[0], "TenantId", out var tenant) || tenant != tenantId))
+            {
+                return new(MembershipCheck.Failed);
+            }
+            deptId = 0;
+            if (userRows[0].TryGetProperty("DeptId", out _) && (!Number(userRows[0], "DeptId", out deptId) || deptId is < 0 or > int.MaxValue))
+            {
+                return new(MembershipCheck.Failed);
+            }
         }
 
-        var departments = new List<PleasanterDepartment>();
-        if (deptId > 0)
+        // 部署とグループは互いに依存しないので同時に呼ぶ（要るものだけ）。
+        var deptTask = scope.HasFlag(MembershipScope.DepartmentName) && deptId > 0
+            ? PostAsync("api/depts/get", DeptsBody, cookie, ip, cancellationToken)
+            : null;
+        // 他人の ID は渡さない。確認済みで Own の応答と一致した UserId だけを使う。
+        var groupsBody = """{"ApiVersion":1.1,"View":{"ColumnFilterHash":{"GroupMembers":"[""" + confirmedUserId.ToString(System.Globalization.CultureInfo.InvariantCulture) + """]"}}}""";
+        var groupTask = scope.HasFlag(MembershipScope.Groups)
+            ? PostAsync("api/groups/get", groupsBody, cookie, ip, cancellationToken)
+            : null;
+        try
         {
-            using var depts = await PostAsync("api/depts/get", DeptsBody, cookie, ip, cancellationToken);
+            return await CombineAsync(deptId, scope, deptTask, groupTask);
+        }
+        finally
+        {
+            await DisposeQuietlyAsync(deptTask);
+            await DisposeQuietlyAsync(groupTask);
+        }
+    }
+
+    private static async Task DisposeQuietlyAsync(Task<Reply>? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+        try
+        {
+            (await task).Dispose();
+        }
+        catch (Exception)
+        {
+            // 取り消し・通信失敗は、呼び出し側の結果の組み立てで扱い済み。
+        }
+    }
+
+    private static async Task<MembershipResult> CombineAsync(long deptId, MembershipScope scope, Task<Reply>? deptTask, Task<Reply>? groupTask)
+    {
+        var departments = new List<PleasanterDepartment>();
+        if (deptTask is not null)
+        {
+            var depts = await deptTask;
             if (depts.Status != MembershipCheck.Found)
             {
                 return new(depts.Status);
@@ -74,24 +130,29 @@ internal sealed class PleasanterApiMembershipSource(HttpClient client, Uri baseU
             }
             departments.Add(new((int)deptId, Text(deptRows[0], "DeptCode"), Text(deptRows[0], "DeptName")));
         }
-
-        // 他人の ID は渡さない。確認済みで Own の応答と一致した UserId だけを使う。
-        var groupsBody = """{"ApiVersion":1.1,"View":{"ColumnFilterHash":{"GroupMembers":"[""" + confirmedUserId.ToString(System.Globalization.CultureInfo.InvariantCulture) + """]"}}}""";
-        using var groups = await PostAsync("api/groups/get", groupsBody, cookie, ip, cancellationToken);
-        if (groups.Status != MembershipCheck.Found)
+        else if (deptId > 0 && scope.HasFlag(MembershipScope.DepartmentId))
         {
-            return new(groups.Status);
+            departments.Add(new((int)deptId, "", ""));
         }
+
         var list = new List<PleasanterGroup>();
-        foreach (var row in groups.Rows!)
+        if (groupTask is not null)
         {
-            if (!Number(row, "GroupId", out var groupId) || groupId is <= 0 or > int.MaxValue)
+            var groups = await groupTask;
+            if (groups.Status != MembershipCheck.Found)
             {
-                return new(MembershipCheck.Failed);
+                return new(groups.Status);
             }
-            if (list.All(g => g.GroupId != groupId))
+            foreach (var row in groups.Rows!)
             {
-                list.Add(new((int)groupId, Text(row, "GroupName")));
+                if (!Number(row, "GroupId", out var groupId) || groupId is <= 0 or > int.MaxValue)
+                {
+                    return new(MembershipCheck.Failed);
+                }
+                if (list.All(g => g.GroupId != groupId))
+                {
+                    list.Add(new((int)groupId, Text(row, "GroupName")));
+                }
             }
         }
         return new(MembershipCheck.Found, new PleasanterMembership(departments, list));
