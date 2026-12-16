@@ -17,7 +17,10 @@ public enum SessionCheck
     Failed
 }
 
-/// <summary>本人確認が <see cref="SessionCheck.Failed"/> などになった細かい理由。呼び出し側の監査用で、利用者には見せない。</summary>
+/// <summary>
+/// 本人確認が <see cref="SessionCheck.Failed"/> や <see cref="SessionCheck.NotLoggedIn"/> になった細かい理由。呼び出し側の監査用で、利用者には見せない。
+/// 値の数値は変えない（新しい理由は末尾に足す）。
+/// </summary>
 public enum SessionFailureReason
 {
     None,
@@ -36,13 +39,21 @@ public enum SessionFailureReason
     // JSON の形が想定と違う（本人行・ID・TenantId・LoginId など）。
     UnexpectedShape,
     // 本人行が 1 件ではない。
-    NotSingle
+    NotSingle,
+    // 転送できる認証 Cookie が無い（届いていない・名前が違う・値が不正または長すぎる）。Pleasanter へは問い合わせていない（NotLoggedIn）。
+    NoCookie,
+    // Pleasanter が HTTP 401 で未ログインと答えた（期限切れ・ログアウト済みなど）（NotLoggedIn）。
+    Unauthorized
 }
 
 // 本人確認の結果。応答本文は保持せず、確認できた本人の情報だけを持つ。
 public sealed record SessionResult(SessionCheck Status, int UserId = 0, string LoginId = "", int? TenantId = null)
 {
-    /// <summary>確認できなかった細かい理由（監査用。利用者には見せない）。確認できたときは <see cref="SessionFailureReason.None"/>。</summary>
+    /// <summary>
+    /// 確認できなかった細かい理由（監査用。利用者には見せない）。確認できたとき（<see cref="SessionCheck.Verified"/>）と
+    /// <see cref="SessionCheck.ApiUnavailable"/> のときは <see cref="SessionFailureReason.None"/>。
+    /// <see cref="SessionCheck.NotLoggedIn"/> のときは <see cref="SessionFailureReason.NoCookie"/> か <see cref="SessionFailureReason.Unauthorized"/>。
+    /// </summary>
     public SessionFailureReason FailureReason { get; init; }
 
     /// <summary>本人行の表示名。本人照合や認可には使わない。</summary>
@@ -87,7 +98,7 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl, 
             switch (code)
             {
                 case 401:
-                    return new SessionResult(SessionCheck.NotLoggedIn);
+                    return new SessionResult(SessionCheck.NotLoggedIn) { FailureReason = SessionFailureReason.Unauthorized };
                 case 403:
                     return new SessionResult(SessionCheck.ApiUnavailable);
                 case 200:
