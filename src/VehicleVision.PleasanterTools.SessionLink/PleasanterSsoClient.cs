@@ -46,6 +46,19 @@ public sealed class PleasanterSsoClient : IDisposable
     private readonly SemaphoreSlim issuanceLock = new(1);
 
     public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler = null)
+        : this(options, handler, disposeHandler: true)
+    {
+    }
+
+    /// <summary>
+    /// 渡したハンドラーを破棄するかを選んで作る。<paramref name="disposeHandler"/> が <c>false</c> なら、このクライアントを破棄してもハンドラーは破棄しない。
+    /// 設定が変わるたびにクライアントを作り直し、ハンドラーは共有する（<c>IHttpMessageHandlerFactory</c> などから得る）場合に使う。
+    /// 共有のハンドラーは、Cookie を覚えない（<c>UseCookies = false</c>）・リダイレクトを辿らない（<c>AllowAutoRedirect = false</c>）設定にすること。
+    /// </summary>
+    /// <param name="options">接続先と本人確認の設定。</param>
+    /// <param name="handler">通信に使うハンドラー。<c>null</c> なら既定のハンドラーを作り、<paramref name="disposeHandler"/> にかかわらず破棄する。</param>
+    /// <param name="disposeHandler">このクライアントの破棄で <paramref name="handler"/> も破棄するか。</param>
+    public PleasanterSsoClient(PleasanterSsoOptions options, HttpMessageHandler? handler, bool disposeHandler)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.BaseUrl);
@@ -66,7 +79,7 @@ public sealed class PleasanterSsoClient : IDisposable
             AllowAutoRedirect = false,
             UseCookies = false,
             ConnectTimeout = TimeSpan.FromSeconds(5)
-        }) { Timeout = Timeout.InfiniteTimeSpan };
+        }, handler is null || disposeHandler) { Timeout = Timeout.InfiniteTimeSpan };
         verifier = new PleasanterSessionVerifier(client, url, options.StrictVerification);
         membership = new PleasanterApiMembershipSource(client, url, options.Timeout);
     }
@@ -158,6 +171,44 @@ public sealed class PleasanterSsoClient : IDisposable
             return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
         }
         return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
+    }
+
+    /// <summary>
+    /// 本人確認の結果（<paramref name="session"/>）を再利用して、許可・拒否の一覧（<see cref="LoginAccessRules"/>）で判定する。
+    /// 規則が空なら所属を取らずに通す。グループの指定が無ければグループの所属を取らない（部署は本人確認の応答の <c>DeptId</c> を使う）。
+    /// 本人確認が済んでいない・確認したテナントが <paramref name="tenantId"/> と違う場合は、規則が空でも拒否する。所属を取れない場合も拒否に倒す
+    /// （どちらも理由は <see cref="LoginAccessOutcome.MembershipUnavailableReason"/>）。
+    /// グループは、直接のメンバー・組織経由・入れ子（子グループのメンバーは親グループにも所属）を Pleasanter が展開した結果で判定する。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="session">同じ Cookie の <see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> の結果。</param>
+    /// <param name="rules">アプリが保持する規則。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    /// <param name="cancellationToken">呼び出し元のキャンセル。</param>
+    public async Task<LoginAccessOutcome> EvaluateLoginAccessAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        LoginAccessRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(rules);
+        // 規則が空でも、本人確認が済んでいない・テナントが違う本人は通さない（所属の取得と同じ検査を先に行う）。
+        if (session.Status != SessionCheck.Verified || session.TenantId is { } verifiedTenant && verifiedTenant != tenantId)
+        {
+            return new(new LoginAccessDecision(false, LoginAccessOutcome.MembershipUnavailableReason), MembershipCheck.Failed);
+        }
+        if (rules.IsEmpty)
+        {
+            return new(LoginAccessDecision.Allow);
+        }
+
+        var scope = rules.NeedsGroups ? MembershipScope.DepartmentId | MembershipScope.Groups : MembershipScope.DepartmentId;
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, session, scope, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return new(new LoginAccessDecision(false, LoginAccessOutcome.MembershipUnavailableReason), result.Status);
+        }
+        return new(LoginAccessEvaluator.Evaluate(rules, tenantId, session.UserId, result.Membership), MembershipCheck.Found);
     }
 
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
