@@ -172,6 +172,44 @@ public sealed class PleasanterSsoClient : IDisposable
         return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
     }
 
+    /// <summary>
+    /// 本人確認の結果（<paramref name="session"/>）を再利用して、許可・拒否の一覧（<see cref="LoginAccessRules"/>）で判定する。
+    /// 規則が空なら所属を取らずに通す。グループの指定が無ければグループの所属を取らない（部署は本人確認の応答の <c>DeptId</c> を使う）。
+    /// 本人確認が済んでいない・確認したテナントが <paramref name="tenantId"/> と違う場合は、規則が空でも拒否する。所属を取れない場合も拒否に倒す
+    /// （どちらも理由は <see cref="LoginAccessOutcome.MembershipUnavailableReason"/>）。
+    /// グループは、直接のメンバー・組織経由・入れ子（子グループのメンバーは親グループにも所属）を Pleasanter が展開した結果で判定する。
+    /// </summary>
+    /// <param name="cookieHeaders">ブラウザーから受け取った生の Cookie ヘッダー。</param>
+    /// <param name="tenantId">アプリの信頼済み設定のテナント ID。</param>
+    /// <param name="session">同じ Cookie の <see cref="VerifyAsync(IEnumerable{string}, IPAddress?, CancellationToken)"/> の結果。</param>
+    /// <param name="rules">アプリが保持する規則。</param>
+    /// <param name="trustedClientIp">信頼済みプロキシの情報から確定した IP。</param>
+    /// <param name="cancellationToken">呼び出し元のキャンセル。</param>
+    public async Task<LoginAccessOutcome> EvaluateLoginAccessAsync(IEnumerable<string> cookieHeaders, int tenantId, SessionResult session,
+        LoginAccessRules rules, IPAddress? trustedClientIp = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cookieHeaders);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(rules);
+        // 規則が空でも、本人確認が済んでいない・テナントが違う本人は通さない（所属の取得と同じ検査を先に行う）。
+        if (session.Status != SessionCheck.Verified || session.TenantId is { } verifiedTenant && verifiedTenant != tenantId)
+        {
+            return new(new LoginAccessDecision(false, LoginAccessOutcome.MembershipUnavailableReason), MembershipCheck.Failed);
+        }
+        if (rules.IsEmpty)
+        {
+            return new(LoginAccessDecision.Allow);
+        }
+
+        var scope = rules.NeedsGroups ? MembershipScope.DepartmentId | MembershipScope.Groups : MembershipScope.DepartmentId;
+        var result = await GetMembershipAsync(cookieHeaders, tenantId, session, scope, trustedClientIp, cancellationToken);
+        if (result.Status != MembershipCheck.Found || result.Membership is null)
+        {
+            return new(new LoginAccessDecision(false, LoginAccessOutcome.MembershipUnavailableReason), result.Status);
+        }
+        return new(LoginAccessEvaluator.Evaluate(rules, tenantId, session.UserId, result.Membership), MembershipCheck.Found);
+    }
+
     /// <summary>Cookie はブラウザーから受け取った値、IP は信頼済みプロキシで確定した情報を渡す。</summary>
     public async Task<SessionResult> VerifyAsync(IEnumerable<string> cookieHeaders, IPAddress? trustedClientIp = null,
         CancellationToken cancellationToken = default)
