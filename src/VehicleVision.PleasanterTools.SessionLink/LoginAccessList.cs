@@ -35,6 +35,17 @@ public sealed record LoginAccessDecision(bool Allowed, string? Reason)
 }
 
 /// <summary>
+/// <see cref="PleasanterSsoClient.EvaluateLoginAccessAsync"/> の結果。<see cref="Membership"/> は所属の取得の結果（取得しなかったときは <c>null</c>）。
+/// </summary>
+public sealed record LoginAccessOutcome(LoginAccessDecision Decision, MembershipCheck? Membership = null)
+{
+    /// <summary>所属を取れなかった・本人確認が済んでいないため拒否したときの理由（監査用）。</summary>
+    public const string MembershipUnavailableReason = "access_membership_unavailable";
+
+    public bool Allowed => Decision.Allowed;
+}
+
+/// <summary>
 /// 許可の一覧と拒否の一覧で、ログインを許すかを判定する（通信も保存もしない純粋な評価器）。
 /// 意味：規則が全て空なら通す／<b>拒否のどれかに当てはまれば拒否（拒否が許可に勝つ）</b>／
 /// 許可に 1 つでも指定があれば、どれかに当てはまる人だけ通す（当てはまらなければ拒否）／許可が空なら拒否以外は通す。
