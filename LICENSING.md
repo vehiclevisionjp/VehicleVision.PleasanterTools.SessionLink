@@ -1,5 +1,8 @@
 # ライセンスについて（3 層の提供）
 
+<!-- license:begin release=none -->
+<!-- license:end release -->
+
 対象ソフトウェアは **VehicleVision.PleasanterTools.SessionLink**
 
 Copyright (C) PMC Co., Ltd. IT Solution Div.
@@ -96,14 +99,13 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
 
 - 本体のソースコードを **複製・改変・リンク・プロジェクト参照していません**。Pleasanter のアセンブリも参照しません
 - Pleasanter の派生著作物ではありません
-  <!-- license:begin connection=api -->
+  <!-- license:begin connection=api,db-read -->
 - Pleasanter とは **HTTP 越しに通信**します（標準 Web API など、本体が公開するもの）
-  <!-- license:end connection -->
-  <!-- license:begin connection=db-read -->
 - Pleasanter の DB へ **読み取り専用で接続**します。書き込みはしません。
   Pleasanter のコードは読み込まず、DB のスキーマ（テーブルと列）を事実として参照するだけです
   <!-- license:end connection -->
   <!-- license:begin reference=off -->
+- Pleasanter 本体のソースは、本リポジトリに含めていません（参照用のサブモジュールも置いていません）
   <!-- license:end reference -->
 
 本ソフトウェアは、Pleasanter 本体の AGPL の**汚染を受けておらず、受け入れるつもりもありません。**
@@ -169,6 +171,4 @@ VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core�
 **署名のない貢献を 1 つでも取り込むと、その部分だけ 3 層で提供できなくなる。**
 後から気付いても、当人全員から同意を集め直すか、該当コードを書き直すしかない。
 
-手続きは [`CLA.md`](CLA.md) と [貢献ガイド][contributing]を参照してください。
-
-[contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
+手続きは [`CLA.md`](CLA.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) を参照してください。
