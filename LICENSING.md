@@ -99,10 +99,8 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
 
 - 本体のソースコードを **複製・改変・リンク・プロジェクト参照していません**。Pleasanter のアセンブリも参照しません
 - Pleasanter の派生著作物ではありません
-  <!-- license:begin connection=api -->
+  <!-- license:begin connection=api,db-read -->
 - Pleasanter とは **HTTP 越しに通信**します（標準 Web API など、本体が公開するもの）
-  <!-- license:end connection -->
-  <!-- license:begin connection=db-read -->
 - Pleasanter の DB へ **読み取り専用で接続**します。書き込みはしません。
   Pleasanter のコードは読み込まず、DB のスキーマ（テーブルと列）を事実として参照するだけです
   <!-- license:end connection -->
