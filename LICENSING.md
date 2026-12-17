@@ -1,5 +1,8 @@
 # ライセンスについて（3 層の提供）
 
+<!-- license:begin release=none -->
+<!-- license:end release -->
+
 対象ソフトウェアは **VehicleVision.PleasanterTools.SessionLink**
 
 Copyright (C) PMC Co., Ltd. IT Solution Div.
@@ -104,6 +107,7 @@ NuGet の `PackageLicenseExpression` は `LicenseRef-*` を扱えず、利用者
   Pleasanter のコードは読み込まず、DB のスキーマ（テーブルと列）を事実として参照するだけです
   <!-- license:end connection -->
   <!-- license:begin reference=off -->
+- Pleasanter 本体のソースは、本リポジトリに含めていません（参照用のサブモジュールも置いていません）
   <!-- license:end reference -->
 
 本ソフトウェアは、Pleasanter 本体の AGPL の**汚染を受けておらず、受け入れるつもりもありません。**

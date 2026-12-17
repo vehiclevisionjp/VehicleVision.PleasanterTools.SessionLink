@@ -38,6 +38,7 @@ Copyright (C) PMC Co., Ltd. IT Solution Div.
   <!-- license:begin sni-scope=off -->
   <!-- license:end sni-scope -->
   <!-- license:begin reference-scope=off -->
+- Pleasanter 本体（AGPL v3）。**本リポジトリには含めておらず、本ソフトウェアの一部ではありません**
   <!-- license:end reference-scope -->
 
 <!-- license:begin core-terms=off -->

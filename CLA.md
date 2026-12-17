@@ -93,6 +93,4 @@ LGPL でも AGPL でも商用ライセンスでも提供できます。
 
 ## 署名のしかた
 
-[貢献ガイド][contributing]の「CLA へ署名する」を参照してください。
-
-[contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
+[`CONTRIBUTING.md`](CONTRIBUTING.md) の「CLA へ署名する」を参照してください。
