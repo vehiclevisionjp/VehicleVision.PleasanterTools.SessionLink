@@ -169,6 +169,4 @@ VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core�
 **署名のない貢献を 1 つでも取り込むと、その部分だけ 3 層で提供できなくなる。**
 後から気付いても、当人全員から同意を集め直すか、該当コードを書き直すしかない。
 
-手続きは [`CLA.md`](CLA.md) と [貢献ガイド][contributing]を参照してください。
-
-[contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
+手続きは [`CLA.md`](CLA.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) を参照してください。
