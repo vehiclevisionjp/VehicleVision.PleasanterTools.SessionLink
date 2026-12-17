@@ -146,16 +146,18 @@ B・C の提供や、利用者が選ぶ層の自由が崩れます。** 依存�
 <!-- license:begin dotnetclient=off -->
 <!-- license:end dotnetclient -->
 
+<!-- license:begin sessionlink=library -->
 ### VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれた場合
 
 本ソフトウェアは、VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれて使われます。
 **組み込み先の利用条件に従って、組み込まれた本ソフトウェアを、組み込み先と一体として扱います。**
 組み込み先の商用ライセンスの契約を結んだ方には、組み込まれた本ソフトウェアを、その組み込み先と同じ条件で提供します。
 本ソフトウェアを単体で利用する場合と、VehicleVision.PleasanterTools 以外へ組み込む場合は、上の A・B・C の条件によります。
+<!-- license:end sessionlink -->
 
 ## 当社の共通部品との組み合わせ
 
-VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core・DotNetClient）を組み合わせて使う場合は、
+VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core・DotNetClient・SessionLink）を組み合わせて使う場合は、
 **呼ぶ側のツールと、呼ばれる側の共通部品を、一体として扱います。**
 共通部品は、呼ぶ側のツールの一部として、そのツールの利用条件（AGPL または商用ライセンス）で提供します。
 当社のツール以外（外部のアプリケーション）が共通部品を使う場合と、共通部品を単体で使う場合は、

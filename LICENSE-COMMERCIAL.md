@@ -47,6 +47,7 @@ Copyright (C) PMC Co., Ltd. IT Solution Div.
 <!-- license:begin dotnetclient-terms=off -->
 <!-- license:end dotnetclient-terms -->
 
+<!-- license:begin sessionlink-terms=library -->
 ## VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれた場合
 
 本ソフトウェアは、VehicleVision.PleasanterTools の各ツール・各共通部品に組み込まれて使われます。
@@ -57,6 +58,7 @@ Copyright (C) PMC Co., Ltd. IT Solution Div.
 
 - 本ソフトウェアを単体で利用する場合
 - VehicleVision.PleasanterTools 以外へ組み込む場合
+<!-- license:end sessionlink-terms -->
 
 <!-- license:begin sni-terms=off -->
 <!-- license:end sni-terms -->
