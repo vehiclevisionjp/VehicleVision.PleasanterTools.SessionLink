@@ -11,6 +11,8 @@ API キー必須化は `PleasanterSsoOptions.RequireApiKey` で切り替えま�
 - 有効時の `EnsureApiKeyAsync` は、キーがない利用者に `ConfirmationRequired` を返します。
   呼び出し側は確認画面を表示し、CSRF を検証した POST で確認時の利用者 ID を渡します。
   既存キーが基準を満たせば `Ready` を返します。
+- 管理画面で決める項目（ログイン・ログアウトの URL、ボタンの文言、再検証の間隔、未登録の利用者の扱い、許可する組織・グループ）は、
+  `PleasanterSsoAdminSettings.FromValues` で設定の値から読めます。
 - `PleasanterApiKeyStatusStore` に SQL Server、PostgreSQL、MySQL 用の `DbConnection` を生成する関数を渡します。
   DB では `Users` のテナント、本人、無効・ロックアウト、キーの状態を照合します。
   発行は本人の Cookie で Pleasanter に依頼します。

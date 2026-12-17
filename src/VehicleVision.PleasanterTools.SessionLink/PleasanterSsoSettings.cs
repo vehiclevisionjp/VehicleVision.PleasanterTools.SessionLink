@@ -4,7 +4,8 @@ namespace VehicleVision.PleasanterTools.SessionLink;
 
 /// <summary>
 /// 設定の値から <see cref="PleasanterSsoOptions"/> を読むときの鍵の名前。アプリの接頭辞（末尾の下線を含む。例: <c>ATOMFEED_</c>）に続けて使う。
-/// 本人確認に使う項目だけを持つ。管理画面の項目（ログイン・ログアウトの URL、ボタンの文言、再検証の間隔、未登録の利用者の扱い、役割など）は扱わない。
+/// 本人確認の項目（<see cref="PleasanterSsoOptions"/>）と、管理画面の項目（<see cref="PleasanterSsoAdminSettings"/>）の鍵を持つ。
+/// 鍵の名前は、Core.Web の <c>PleasanterSsoSettingKeys</c> と同じ。
 /// </summary>
 public sealed class PleasanterSsoOptionKeys
 {
@@ -16,6 +17,33 @@ public sealed class PleasanterSsoOptionKeys
     }
 
     private string Prefix { get; }
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.Enabled"/>（<c>true</c>／<c>false</c>）。Core.Web と同じ名前。</summary>
+    public string EnabledKey => Prefix + "ENABLED";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.LoginUrl"/>。Core.Web と同じ名前。</summary>
+    public string LoginUrlKey => Prefix + "LOGINURL";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.LogoutUrl"/>。Core.Web と同じ名前。</summary>
+    public string LogoutUrlKey => Prefix + "LOGOUTURL";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.ButtonLabel"/>。Core.Web と同じ名前。</summary>
+    public string ButtonLabelKey => Prefix + "BUTTONLABEL";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.RevalidateInterval"/> の分（1〜60）。Core.Web と同じ名前。</summary>
+    public string RevalidateMinutesKey => Prefix + "REVALIDATEMINUTES";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.UnknownUser"/>（<see cref="PleasanterSsoUnknownUserPolicy"/> の名前）。Core.Web と同じ名前。</summary>
+    public string UnknownUserKey => Prefix + "UNKNOWNUSER";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.RegisterRole"/>。Core.Web と同じ名前。</summary>
+    public string RegisterRoleKey => Prefix + "REGISTERROLE";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.AllowedDeptIds"/>（カンマか改行で区切る）。Core.Web と同じ名前。</summary>
+    public string AllowedDeptIdsKey => Prefix + "ALLOWEDDEPTIDS";
+
+    /// <summary><see cref="PleasanterSsoAdminSettings.AllowedGroupIds"/>（カンマか改行で区切る）。Core.Web と同じ名前。</summary>
+    public string AllowedGroupIdsKey => Prefix + "ALLOWEDGROUPIDS";
 
     /// <summary><see cref="PleasanterSsoOptions.BaseUrl"/>（必須）。Core.Web と同じ名前。</summary>
     public string InternalBaseUrlKey => Prefix + "INTERNALBASEURL";
@@ -66,7 +94,17 @@ public enum PleasanterSsoSettingError
     /// <summary>アプリ自身の Cookie と重なる名前がある。</summary>
     CookieNameOverlapsOwn,
     /// <summary>転送する Cookie の名前が 1 つも無い。</summary>
-    CookieNamesEmpty
+    CookieNamesEmpty,
+    /// <summary>有効にしたのに、必須の値（<c>INTERNALBASEURL</c>・<c>LOGINURL</c>）が無い。<see cref="PleasanterSsoSettingException.Key"/> は欠けている鍵。</summary>
+    RequiredWhenEnabled,
+    /// <summary>一覧（列挙の名前・役割）に無い値。数値で書いた列挙も含む。</summary>
+    UnknownValue,
+    /// <summary>ブラウザへ返す URL の形が不正（<c>/</c> で始まる同じホストのパスでも、http(s) の絶対 URL でもない）。</summary>
+    BrowserUrlInvalid,
+    /// <summary>ID の一覧が長すぎる（64 件・1024 文字を超える）。</summary>
+    IdListTooLong,
+    /// <summary>ID の一覧に、正の整数でない値がある（空の項目だけの指定も含む）。</summary>
+    IdListInvalid
 }
 
 /// <summary>
@@ -216,7 +254,7 @@ public sealed partial record PleasanterSsoOptions
         character is > ' ' and < (char)0x7F
         && "()<>@,;:\\\"/[]?={}".IndexOf(character, StringComparison.Ordinal) < 0;
 
-    private static bool ParseBoolean(string value, string key)
+    internal static bool ParseBoolean(string value, string key)
     {
         if (value.Length == 0)
         {
@@ -230,7 +268,7 @@ public sealed partial record PleasanterSsoOptions
         return parsed;
     }
 
-    private static int ParseInteger(string value, string key, int defaultValue, int minimum, int maximum)
+    internal static int ParseInteger(string value, string key, int defaultValue, int minimum, int maximum)
     {
         if (value.Length == 0)
         {
