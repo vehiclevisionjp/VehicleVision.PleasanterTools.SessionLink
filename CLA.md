@@ -6,7 +6,7 @@
 ## なぜ必要か
 
 本リポジトリは **3 層のライセンス**で提供します（LGPL-3.0-or-later・AGPL-3.0-or-later・商用ライセンス。[LICENSING.md](LICENSING.md)）。
-**商用提供を含む再許諾の選択肢を保つため、貢献を取り込む前に CLA への署名を求めます。**
+**商用提供を含む再許諾の選択肢を保つため、貢献をマージする前に CLA への署名を求めます。**
 他人の著作物を AGPL や商用ライセンスで再頒布する権利は、その人から貰わない限りありません。
 後から全員の同意を集め直すことを避けるため、公開時点から許諾を確認します。
 
@@ -93,6 +93,4 @@ LGPL でも AGPL でも商用ライセンスでも提供できます。
 
 ## 署名のしかた
 
-[貢献ガイド][contributing]の「CLA へ署名する」を参照してください。
-
-[contributing]: https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/CONTRIBUTING.md
+[`CONTRIBUTING.md`](CONTRIBUTING.md) の「CLA へ署名する」を参照してください。
