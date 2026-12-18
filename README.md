@@ -5,17 +5,31 @@
 [利用マニュアル](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/_documents/利用マニュアル.md) · [NuGet](https://www.nuget.org/packages/VehicleVision.PleasanterTools.SessionLink)
 
 同じホストに配置した .NET アプリから、Pleasanter にログイン済みの利用者を認証 Cookie で確認できます。
-API キー必須化は `PleasanterSsoOptions.RequireApiKey` で切り替えます。既定は無効です。
 
-- `VerifyAsync` に受信した Cookie ヘッダーを渡します。信頼済みプロキシで確認した IP があれば併せて渡せます。
-- 有効時の `EnsureApiKeyAsync` は、キーがない利用者に `ConfirmationRequired` を返します。
-  呼び出し側は確認画面を表示し、CSRF を検証した POST で確認時の利用者 ID を渡します。
-  既存キーが基準を満たせば `Ready` を返します。
-- 管理画面で決める項目（ログイン・ログアウトの URL、ボタンの文言、再検証の間隔、未登録の利用者の扱い、許可する組織・グループ）は、
-  `PleasanterSsoAdminSettings.FromValues` で設定の値から読めます。
-- `PleasanterApiKeyStatusStore` に SQL Server、PostgreSQL、MySQL 用の `DbConnection` を生成する関数を渡します。
-  DB では `Users` のテナント、本人、無効・ロックアウト、キーの状態を照合します。
-  発行は本人の Cookie で Pleasanter に依頼します。
+## Cookie で本人確認する条件
+
+- アプリの URL に、有効な Pleasanter の認証 Cookie が届く構成が必要です。同じ HTTPS ホストに配置し、Cookie の `Path` にアプリのパスを含める構成が一例です。
+- `VerifyAsync` は本人の Cookie で `POST /api/users/get` を `UserId: Own` に絞って呼び、本人情報を読み取ります。本人の API キーは不要です。
+- Pleasanter で本人の API 呼び出しが許可されている必要があります。すでに API を使える利用者に個別の「API の利用を許可」を追加する必要はありません。
+  Pleasanter が `403` で拒否した場合は `SessionCheck.ApiUnavailable` になります。API キーによる代わりの本人確認は行いません。
+
+`VerifyAsync` に受信した Cookie ヘッダーを渡します。信頼済みプロキシで確認した IP があれば併せて渡せます。
+管理画面の設定（ログイン・ログアウトの URL、ボタンの文言、再検証の間隔、未登録の利用者の扱い、許可する組織・グループ）は、
+`PleasanterSsoAdminSettings.FromValues` で読み込めます。
+
+## API キーが必要になるケース
+
+- **Cookie が使えない API 処理**。利用者のリクエストから独立したバックグラウンド処理や定期実行で Pleasanter API を呼ぶ場合は、その処理で使うアカウントの API キーと、操作に必要な権限を用意します。
+- **アプリが API キーの保有を利用条件にする場合**。`PleasanterSsoOptions.RequireApiKey` の既定は `false` です。
+  有効にする場合は、本人確認とは別に、対象機能を許可する前にアプリが `EnsureApiKeyAsync` の結果を確認します。
+
+`EnsureApiKeyAsync` は、キーがない利用者に `ConfirmationRequired` を返します。
+呼び出し側は確認画面を表示し、CSRF を検証した POST で確認時の利用者 ID を渡します。
+既存キーが基準を満たせば `Ready` を返します。
+
+`PleasanterApiKeyStatusStore` に SQL Server、PostgreSQL、MySQL 用の `DbConnection` を生成する関数を渡します。
+DB では `Users` のテナント、本人、無効・ロックアウト、キーの状態を照合します。
+発行は本人の Cookie で Pleasanter に依頼します。
 
 アプリ内では `PleasanterSsoClient` を共有してください。発行処理は同じクライアント内で直列化します。
 アプリを複数のインスタンスで動かす場合は、呼び出し側でも同一利用者の発行処理を直列化してください。
@@ -79,7 +93,6 @@ var result = await handoff.TrySignInAsync(cookies, appIsAuthenticated, suppress,
 Pleasanter 1.5.11.0 の実機で確認した方式です（[#17][issue17]）。
 CSRF 対策はアプリの責任で、利用者ごとの API キーの IP 制限は Cookie 経由では効きません。
 `SecureCookies=true`・リバースプロキシ・SAML/LDAP・他の版は未確認です。
-Cookie が使えないバックグラウンド処理には API キーが要ります（`RequireApiKey` と `EnsureApiKeyAsync` は従来どおりです）。
 詳細は [利用マニュアル](_documents/利用マニュアル.md) の第 5 章を参照してください。
 
 ## API キーの強度設定
