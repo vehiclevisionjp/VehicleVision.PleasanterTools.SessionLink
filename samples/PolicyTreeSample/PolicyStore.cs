@@ -16,6 +16,7 @@ public sealed class PolicyNode
 public sealed class PolicyDocument
 {
     public LoginPolicyEffect Tenant { get; set; }
+    public bool RequireTenantManager { get; set; }
     public List<PolicyNode> Departments { get; set; } = [];
     public List<PolicyNode> Groups { get; set; } = [];
     public List<PolicyNode> Users { get; set; } = [];
@@ -23,6 +24,7 @@ public sealed class PolicyDocument
     public LoginPolicyRules ToRules() => new()
     {
         Tenant = Tenant,
+        RequireTenantManager = RequireTenantManager,
         Departments = ToTable(Departments),
         Groups = ToTable(Groups),
         Users = ToTable(Users)

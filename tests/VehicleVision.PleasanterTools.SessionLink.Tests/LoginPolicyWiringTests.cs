@@ -42,6 +42,22 @@ public sealed class LoginPolicyWiringTests
         Assert.False(string.IsNullOrEmpty(outcome.Decision.Reason));
     }
 
+    [Fact]
+    public async Task 管理者条件は本人確認結果の旗を要求する()
+    {
+        using var http = new Handler();
+        using var sso = Create(http);
+        var rules = AllowGroup3 with { RequireTenantManager = true };
+        var session = new SessionResult(SessionCheck.Verified, 42, "test", 1) { DeptId = 2 };
+
+        Assert.Equal(LoginPolicyLevel.TenantManagerRequirement,
+            (await sso.EvaluateLoginPolicyAsync(Cookies, 1, 42, rules)).Decision.Level);
+        Assert.Equal(LoginPolicyLevel.TenantManagerRequirement,
+            (await sso.EvaluateLoginPolicyAsync(Cookies, 1, session, rules)).Decision.Level);
+        Assert.Empty(http.Paths);
+        Assert.True((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session with { TenantManager = true }, rules)).Allowed);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, MembershipCheck.NotLoggedIn)]
     [InlineData(HttpStatusCode.Forbidden, MembershipCheck.ApiUnavailable)]

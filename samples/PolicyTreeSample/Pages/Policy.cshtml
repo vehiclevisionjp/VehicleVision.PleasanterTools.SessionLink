@@ -23,6 +23,10 @@
 
     <div class="tree">
         <partial name="_Node" model="@(new NodeView("tenant", $"テナント（ID {Model.TenantId}）", null, doc.Tenant, "domain", null))" />
+        <label class="uk-display-block uk-margin-small">
+            <input class="uk-checkbox" type="checkbox" name="require-tenant-manager" checked="@doc.RequireTenantManager" />
+            テナント管理者のみ利用可
+        </label>
 
         <section class="tier" aria-labelledby="tier-dept">
             <h2 class="tier-title" id="tier-dept">@Icons.Of("apartment")組織<span class="tier-note">並列。複数に属する場合は、拒否が優先</span></h2>

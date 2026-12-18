@@ -66,6 +66,7 @@ public sealed class PolicyModel(PolicyStore store, IConfiguration configuration)
     private void ApplyEffects(PolicyDocument document)
     {
         document.Tenant = Parse(Request.Form["effect-tenant"], document.Tenant);
+        document.RequireTenantManager = Request.Form.ContainsKey("require-tenant-manager");
         foreach (var key in new[] { "dept", "group", "user" })
         {
             foreach (var node in Level(document, key)!)

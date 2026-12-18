@@ -147,6 +147,11 @@ public sealed class PleasanterSsoClient : IPleasanterSsoClient, IDisposable
     {
         ArgumentNullException.ThrowIfNull(cookieHeaders);
         ArgumentNullException.ThrowIfNull(rules);
+        if (LoginPolicyEvaluator.RequiredTenantManagerDenied(rules, tenantManager: null) is { } denied)
+        {
+            return new(denied);
+        }
+
         var result = await GetMembershipAsync(cookieHeaders, tenantId, confirmedUserId, trustedClientIp, cancellationToken);
         if (result.Status != MembershipCheck.Found || result.Membership is null)
         {
@@ -164,13 +169,18 @@ public sealed class PleasanterSsoClient : IPleasanterSsoClient, IDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(rules);
+        if (LoginPolicyEvaluator.RequiredTenantManagerDenied(rules, session.TenantManager) is { } denied)
+        {
+            return new(denied);
+        }
+
         var result = await GetMembershipAsync(cookieHeaders, tenantId, session,
             MembershipScope.DepartmentId | MembershipScope.Groups, trustedClientIp, cancellationToken);
         if (result.Status != MembershipCheck.Found || result.Membership is null)
         {
             return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
         }
-        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
+        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership, session.TenantManager), MembershipCheck.Found);
     }
 
     /// <summary>
