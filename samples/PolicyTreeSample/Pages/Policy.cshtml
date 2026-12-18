@@ -23,6 +23,14 @@
 
     <div class="tree">
         <partial name="_Node" model="@(new NodeView("tenant", $"テナント（ID {Model.TenantId}）", null, doc.Tenant, "domain", null))" />
+        <label class="uk-display-block uk-margin-small" for="tenant-manager-mode">
+            テナント管理者の条件
+        </label>
+        <select class="uk-select" id="tenant-manager-mode" name="tenant-manager-mode">
+            <option value="" selected="@(!doc.RequireTenantManager && !doc.TenantManagerOrLoginPolicy)">権限ツリーのみ</option>
+            <option value="and" selected="@doc.RequireTenantManager">権限ツリーで許可、かつテナント管理者</option>
+            <option value="or" selected="@doc.TenantManagerOrLoginPolicy">権限ツリーで許可、またはテナント管理者</option>
+        </select>
 
         <section class="tier" aria-labelledby="tier-dept">
             <h2 class="tier-title" id="tier-dept">@Icons.Of("apartment")組織<span class="tier-note">並列。複数に属する場合は、拒否が優先</span></h2>
