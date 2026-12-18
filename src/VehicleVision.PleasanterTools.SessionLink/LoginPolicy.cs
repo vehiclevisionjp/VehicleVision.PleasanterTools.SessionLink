@@ -19,7 +19,9 @@ public enum LoginPolicyLevel
     Department,
     Group,
     User,
-    TenantManagerRequirement
+    TenantManagerRequirement,
+    TenantManagerGrant,
+    PrivilegedUser
 }
 
 /// <summary>
@@ -44,6 +46,15 @@ public sealed record LoginPolicyRules
     /// <summary>権限ツリーの許可に加え、本人確認で <c>TenantManager=true</c> が得られた場合だけ通す。</summary>
     public bool RequireTenantManager { get; init; }
 
+    /// <summary>ツリーの許可と確認済みテナント管理者のいずれかを通す。</summary>
+    public bool TenantManagerOrLoginPolicy { get; init; }
+
+    /// <summary>特権ユーザーの照合対象となるテナント。</summary>
+    public int? PrivilegedTenantId { get; init; }
+
+    /// <summary>管理者が Pleasanter の Security.PrivilegedUsers と同期するログイン ID。</summary>
+    public IReadOnlyList<string> PrivilegedUsers { get; init; } = [];
+
     /// <summary>アプリの設定から規則を読む。未設定は null、不正な設定は例外として返す。</summary>
     public static LoginPolicyRules? FromJson(string? json)
     {
@@ -65,6 +76,14 @@ public sealed record LoginPolicyRules
         if (rules is null || !HasValidIds(rules.Departments) || !HasValidIds(rules.Groups) || !HasValidIds(rules.Users))
         {
             throw new InvalidOperationException("The login policy must contain positive IDs in its department, group and user rules.");
+        }
+
+        if (rules.RequireTenantManager && rules.TenantManagerOrLoginPolicy
+            || rules.PrivilegedUsers is null
+            || rules.PrivilegedUsers.Count > 0 && (rules.PrivilegedTenantId is not > 0
+                || rules.PrivilegedUsers.Any(string.IsNullOrWhiteSpace)))
+        {
+            throw new InvalidOperationException("The login policy has conflicting tenant administrator settings or an invalid privileged user list.");
         }
 
         return rules;
@@ -109,9 +128,9 @@ public static class LoginPolicyEvaluator
         ArgumentNullException.ThrowIfNull(departmentIds);
         ArgumentNullException.ThrowIfNull(groupIds);
 
-        if (RequiredTenantManagerDenied(rules, tenantManager) is { } denied)
+        if (TenantManagerDecision(rules, tenantManager) is { } decision)
         {
-            return denied;
+            return decision;
         }
 
         if (rules.Users is { } users && users.TryGetValue(userId, out var own) && own != LoginPolicyEffect.Unspecified)
@@ -144,10 +163,17 @@ public static class LoginPolicyEvaluator
         return Evaluate(rules, userId, membership.Departments.Select(d => d.DeptId), membership.Groups.Select(g => g.GroupId), tenantManager);
     }
 
-    internal static LoginPolicyDecision? RequiredTenantManagerDenied(LoginPolicyRules rules, bool? tenantManager) =>
-        rules.RequireTenantManager && tenantManager != true
-            ? new(false, LoginPolicyLevel.TenantManagerRequirement, null, "テナント管理者と確認できないため拒否")
+    internal static LoginPolicyDecision? TenantManagerDecision(LoginPolicyRules rules, bool? tenantManager)
+    {
+        if (rules.RequireTenantManager && (tenantManager != true || rules.TenantManagerOrLoginPolicy))
+        {
+            return new(false, LoginPolicyLevel.TenantManagerRequirement, null, "テナント管理者の追加条件を満たさないため拒否");
+        }
+
+        return rules.TenantManagerOrLoginPolicy && tenantManager == true
+            ? new(true, LoginPolicyLevel.TenantManagerGrant, null, "確認済みのテナント管理者のため許可")
             : null;
+    }
 
     // 指定のある所属のうち、拒否があれば拒否（ID が最小のもの）、なければ許可（同）。
     private static (int Id, LoginPolicyEffect Effect)? Pick(IReadOnlyDictionary<int, LoginPolicyEffect>? table, IEnumerable<int> ids)

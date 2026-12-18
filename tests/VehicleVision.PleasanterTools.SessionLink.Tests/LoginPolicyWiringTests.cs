@@ -58,6 +58,37 @@ public sealed class LoginPolicyWiringTests
         Assert.True((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session with { TenantManager = true }, rules)).Allowed);
     }
 
+    [Fact]
+    public async Task ORはテナント管理者でもツリーの許可でも通す()
+    {
+        using var http = new Handler();
+        using var sso = Create(http);
+        var rules = AllowGroup3 with { TenantManagerOrLoginPolicy = true };
+        var session = new SessionResult(SessionCheck.Verified, 42, "test", 1) { DeptId = 2 };
+        Assert.True((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session, rules)).Allowed);
+        var manager = session with { TenantManager = true };
+        var deniedByTree = DenyAll with { TenantManagerOrLoginPolicy = true };
+        Assert.False((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session, deniedByTree)).Allowed);
+        Assert.Equal(LoginPolicyLevel.TenantManagerGrant,
+            (await sso.EvaluateLoginPolicyAsync(Cookies, 1, manager, deniedByTree)).Decision.Level);
+        Assert.False((await sso.EvaluateLoginPolicyAsync(Cookies, 2, manager, deniedByTree)).Allowed);
+    }
+
+    [Fact]
+    public async Task 特権ユーザーは確認済みテナントと完全一致するログインIDの組だけ通す()
+    {
+        using var http = new Handler();
+        using var sso = Create(http);
+        var rules = DenyAll with { RequireTenantManager = true, PrivilegedTenantId = 1, PrivilegedUsers = ["test"] };
+        var session = new SessionResult(SessionCheck.Verified, 42, "test", 1) { DeptId = 2 };
+        Assert.Equal(LoginPolicyLevel.PrivilegedUser,
+            (await sso.EvaluateLoginPolicyAsync(Cookies, 1, session, rules)).Decision.Level);
+        Assert.False((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session with { LoginId = "TEST" }, rules)).Allowed);
+        Assert.False((await sso.EvaluateLoginPolicyAsync(Cookies, 2, session, rules)).Allowed);
+        Assert.False((await sso.EvaluateLoginPolicyAsync(Cookies, 1, session with { Status = SessionCheck.Failed }, rules)).Allowed);
+        Assert.Empty(http.Paths);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, MembershipCheck.NotLoggedIn)]
     [InlineData(HttpStatusCode.Forbidden, MembershipCheck.ApiUnavailable)]
