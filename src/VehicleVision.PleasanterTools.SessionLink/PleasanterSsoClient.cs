@@ -147,6 +147,11 @@ public sealed class PleasanterSsoClient : IPleasanterSsoClient, IDisposable
     {
         ArgumentNullException.ThrowIfNull(cookieHeaders);
         ArgumentNullException.ThrowIfNull(rules);
+        if (LoginPolicyEvaluator.TenantManagerDecision(rules, tenantManager: null) is { } denied)
+        {
+            return new(denied);
+        }
+
         var result = await GetMembershipAsync(cookieHeaders, tenantId, confirmedUserId, trustedClientIp, cancellationToken);
         if (result.Status != MembershipCheck.Found || result.Membership is null)
         {
@@ -164,13 +169,33 @@ public sealed class PleasanterSsoClient : IPleasanterSsoClient, IDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(rules);
+        var hasTenantManagerCondition = rules.RequireTenantManager || rules.TenantManagerOrLoginPolicy;
+        if (hasTenantManagerCondition || rules.PrivilegedUsers.Count > 0)
+        {
+            if (session.Status != SessionCheck.Verified || tenantId <= 0 || session.TenantId != tenantId
+                || session.UserId <= 0 || GetForwardingCookie(cookieHeaders) is null)
+            {
+                return LoginPolicyOutcome.Denied("本人と対象テナントを確認できないため拒否");
+            }
+
+            if (rules.PrivilegedTenantId == tenantId && !string.IsNullOrWhiteSpace(session.LoginId)
+                && rules.PrivilegedUsers.Contains(session.LoginId, StringComparer.Ordinal))
+            {
+                return new(new(true, LoginPolicyLevel.PrivilegedUser, null, "確認済みの特権ユーザーのため許可"));
+            }
+
+            if (LoginPolicyEvaluator.TenantManagerDecision(rules, session.TenantManager) is { } decision)
+            {
+                return new(decision);
+            }
+        }
         var result = await GetMembershipAsync(cookieHeaders, tenantId, session,
             MembershipScope.DepartmentId | MembershipScope.Groups, trustedClientIp, cancellationToken);
         if (result.Status != MembershipCheck.Found || result.Membership is null)
         {
             return LoginPolicyOutcome.Denied($"所属を取得できないため拒否（{result.Status}）", result.Status);
         }
-        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership), MembershipCheck.Found);
+        return new(LoginPolicyEvaluator.Evaluate(rules, session.UserId, result.Membership, session.TenantManager), MembershipCheck.Found);
     }
 
     /// <summary>

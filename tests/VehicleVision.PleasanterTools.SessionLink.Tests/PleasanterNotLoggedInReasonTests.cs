@@ -27,6 +27,7 @@ public sealed class PleasanterNotLoggedInReasonTests
         Assert.Equal(8, (int)SessionFailureReason.NotSingle);
         Assert.Equal(9, (int)SessionFailureReason.NoCookie);
         Assert.Equal(10, (int)SessionFailureReason.Unauthorized);
+        Assert.Equal(11, (int)SessionFailureReason.UserUnavailable);
     }
 
     [Theory]

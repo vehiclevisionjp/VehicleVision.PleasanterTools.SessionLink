@@ -66,6 +66,9 @@ public sealed class PolicyModel(PolicyStore store, IConfiguration configuration)
     private void ApplyEffects(PolicyDocument document)
     {
         document.Tenant = Parse(Request.Form["effect-tenant"], document.Tenant);
+        var mode = Request.Form["tenant-manager-mode"].ToString();
+        document.RequireTenantManager = mode == "and";
+        document.TenantManagerOrLoginPolicy = mode == "or";
         foreach (var key in new[] { "dept", "group", "user" })
         {
             foreach (var node in Level(document, key)!)

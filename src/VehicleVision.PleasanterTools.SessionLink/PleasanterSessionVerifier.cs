@@ -43,7 +43,9 @@ public enum SessionFailureReason
     // 転送できる認証 Cookie が無い（届いていない・名前が違う・値が不正または長すぎる）。Pleasanter へは問い合わせていない（NotLoggedIn）。
     NoCookie,
     // Pleasanter が HTTP 401 で未ログインと答えた（期限切れ・ログアウト済みなど）（NotLoggedIn）。
-    Unauthorized
+    Unauthorized,
+    // Cookie は有効だが、利用者が使えない（無効・ロックアウト・削除のいずれか。Pleasanter は区別を返さない）。Pleasanter は Cookie を破棄してログイン画面へ 302 で転送する（Failed）。
+    UserUnavailable
 }
 
 // 本人確認の結果。応答本文は保持せず、確認できた本人の情報だけを持つ。
@@ -109,7 +111,9 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl, 
 
                     return Parse(await ReadLimitedAsync(response.Content, cancellationToken), strict);
                 case >= 300 and < 400:
-                    return Failed(SessionFailureReason.Redirect);
+                    return Failed(IsLoginRedirect(response.Headers.Location, request.RequestUri!, baseUrl)
+                        ? SessionFailureReason.UserUnavailable
+                        : SessionFailureReason.Redirect);
                 default:
                     return Failed(SessionFailureReason.UnexpectedStatus);
             }
@@ -123,6 +127,24 @@ internal sealed class PleasanterSessionVerifier(HttpClient client, Uri baseUrl, 
 
             return Failed(ex is TaskCanceledException ? SessionFailureReason.Timeout : SessionFailureReason.Unreachable);
         }
+    }
+
+    // Pleasanter は、Cookie は有効なのに利用者が使えないとき（無効・ロックアウト・削除）、Cookie を破棄して自分のログイン画面（<ベース URL>users/login。クエリなし）へ 302 で転送する
+    // （Pleasanter 1.5.6.1 のソースの Filters/CheckContextAttributes.cs と、1.5.11.0 の実機で確認）。
+    // 転送先がそれと完全に一致するときだけ UserUnavailable にし、ほかの転送（URL の誤り・前段の別のログイン画面・契約期限の ?expired=1 など）は Redirect のままにする。
+    private static bool IsLoginRedirect(Uri? location, Uri requestUri, Uri baseUrl)
+    {
+        if (location is null)
+        {
+            return false;
+        }
+
+        var resolved = location.IsAbsoluteUri ? location : new Uri(requestUri, location);
+        return resolved.Scheme == baseUrl.Scheme
+            && string.Equals(resolved.Authority, baseUrl.Authority, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(resolved.Query)
+            && string.IsNullOrEmpty(resolved.Fragment)
+            && string.Equals(resolved.AbsolutePath, new Uri(baseUrl, "users/login").AbsolutePath, StringComparison.OrdinalIgnoreCase);
     }
 
     private static SessionResult Failed(SessionFailureReason reason) => new(SessionCheck.Failed) { FailureReason = reason };

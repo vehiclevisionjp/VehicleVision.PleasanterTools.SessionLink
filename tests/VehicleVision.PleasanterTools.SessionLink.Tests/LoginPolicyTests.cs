@@ -79,4 +79,37 @@ public sealed class LoginPolicyTests
     }
 
     private static (bool, LoginPolicyLevel, int?) Of(LoginPolicyDecision d) => (d.Allowed, d.Level, d.TargetId);
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void 追加条件は確認済みテナント管理者とツリーの許可を求める(bool? tenantManager, bool allowed)
+    {
+        var rules = Rules(Allow, users: new() { [9] = Deny }) with { RequireTenantManager = true };
+        Assert.Equal(allowed, LoginPolicyEvaluator.Evaluate(rules, 1, [], [], tenantManager).Allowed);
+        Assert.False(LoginPolicyEvaluator.Evaluate(rules, 9, [], [], tenantManager).Allowed);
+        Assert.Equal(LoginPolicyLevel.TenantManagerRequirement, LoginPolicyEvaluator.Evaluate(rules, 1, [], []).Level);
+    }
+
+    [Fact]
+    public void JSON設定に権限ツリーと追加条件を指定できる()
+    {
+        Assert.Null(LoginPolicyRules.FromJson(null));
+        var rules = LoginPolicyRules.FromJson("""{"tenant":"Allow","groups":{"9":"Deny"},"requireTenantManager":true}""");
+        Assert.NotNull(rules);
+        Assert.True(rules.RequireTenantManager);
+        Assert.Equal(Allow, rules.Tenant);
+        Assert.Equal(Deny, rules.Groups[9]);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"tenant":1}""")]
+    [InlineData("""{"tenant":"Allow","requireTenantManger":true}""")]
+    [InlineData("""{"groups":{"0":"Allow"}}""")]
+    [InlineData("""{"users":null}""")]
+    [InlineData("""{"tenant":"Allow","tenant":"Deny"}""")]
+    public void 不正なJSON設定を拒否する(string json) =>
+        Assert.Throws<InvalidOperationException>(() => LoginPolicyRules.FromJson(json));
 }
